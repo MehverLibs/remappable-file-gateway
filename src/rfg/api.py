@@ -1,8 +1,9 @@
 """Stable RFG API contract.
  
 Public routes are /api/v1/health, /api/v1/meta/local, /api/v1/meta/map,
-/api/v1/hashes, and GET/HEAD /res/{virtual_path}.  `create_app(resource_root,
-data_directory, authorizer=...)` is the public factory.
+/api/v1/hashes, and GET/HEAD /res/{virtual_path}. Optional HTML collections and
+read-only DAV discovery share /res. The public create_app factory keeps these
+integrations and enhanced HTTP semantics disabled by default.
  
 .. rubric:: Optimistic concurrency for mapping
  
@@ -21,6 +22,7 @@ existing document is valid the standard quoted-ETag comparison applies.
 from __future__ import annotations
 import hashlib
 import json
+import re
 import threading
 from contextlib import asynccontextmanager
 from importlib.resources import files
@@ -28,13 +30,18 @@ from pathlib import Path
 from typing import Any
 from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import JSONResponse, Response
+from fastapi.routing import APIRoute
+from starlette.exceptions import HTTPException as StarletteHTTPException
 import yaml
 from . import __version__
 from .auth import AllowAllAuthorizer, Authorizer, Scope, require
 from .catalog import CatalogSnapshot, scan
 from .content import response as resource_response
-from .mapping import load, save
+from .mapping import load, save, validate_document
+from .resource_tree import ResourceView, validate_tree
+from .resource_listing import NO_STORE, dav_error, listing, propfind
 from .hashes import HASH_ALGORITHMS, HashError, compute_hash, hash_profile
 from .mapping import safe_path
 
@@ -47,7 +54,18 @@ def _mapping_etag(document: dict) -> str:
 _HASH_CAPACITY = 4
 
 
-def create_app(resource_root: str | Path, data_directory: str | Path, *, authorizer: Authorizer | None = None) -> FastAPI:
+class _ResourceRoute(APIRoute):
+    """Opt-in resource paths include legal encoded LF characters."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.path_regex = re.compile(self.path_regex.pattern, self.path_regex.flags | re.DOTALL)
+
+
+def create_app(resource_root: str | Path, data_directory: str | Path, *, authorizer: Authorizer | None = None,
+               enable_autoindex: bool = False, enable_webdav: bool = False, enhanced_http: bool = False,
+               resource_cache_policy: str = "no-cache", resource_cache_max_age: int = 300,
+               force_download: bool = False) -> FastAPI:
     root, data_dir = Path(resource_root).resolve(), Path(data_directory).resolve()
     if not root.is_dir(): raise ValueError("resource_root must be an existing directory")
     if not data_dir.is_dir(): raise ValueError("data_directory must be an existing directory")
@@ -56,6 +74,18 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
     rfg_data_dir = data_dir / "rfg"
     if rfg_data_dir.is_symlink(): raise ValueError("data_directory/rfg must not be a symlink")
     mapping_path = rfg_data_dir / "mapping.json"
+    for name, value in (("enable_autoindex", enable_autoindex), ("enable_webdav", enable_webdav),
+                        ("enhanced_http", enhanced_http), ("force_download", force_download)):
+        if not isinstance(value, bool):
+            raise ValueError(f"{name} must be a boolean")
+    if not isinstance(resource_cache_policy, str) or resource_cache_policy not in {"no-cache", "no-store", "public"}:
+        raise ValueError("resource_cache_policy must be no-cache, no-store or public")
+    if isinstance(resource_cache_max_age, bool) or not isinstance(resource_cache_max_age, int) or not 0 <= resource_cache_max_age <= 31536000:
+        raise ValueError("resource_cache_max_age must be an integer from 0 through 31536000")
+    tree_enabled = enable_autoindex or enable_webdav
+    if tree_enabled:
+        validate_tree(load(mapping_path))
+    initial_catalog = scan(root) if tree_enabled else CatalogSnapshot({})
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         with app.state.catalog_lock:
@@ -64,12 +94,23 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
     # The canonical schema supplies its own relative server. Avoid FastAPI adding
     # a mount-specific absolute server ahead of it at /openapi.json.
     app = FastAPI(title="RemappableFileGateway", version=__version__, lifespan=lifespan, root_path_in_servers=False)
+    if tree_enabled or enhanced_http or force_download or resource_cache_policy != "no-cache":
+        @app.exception_handler(StarletteHTTPException)
+        async def resource_error(request: Request, error: StarletteHTTPException):
+            response = await http_exception_handler(request, error)
+            path = request.scope.get("path", "")
+            prefix = request.scope.get("root_path", "").rstrip("/")
+            if path.startswith(prefix + "/res/") or path == prefix + "/res":
+                response.headers["Cache-Control"] = "no-store"
+                if enable_webdav and error.status_code == 405:
+                    response.headers["Allow"] = "GET, HEAD, OPTIONS, PROPFIND"
+            return response
     @app.exception_handler(RequestValidationError)
     async def invalid_request(_request: Request, _error: RequestValidationError) -> JSONResponse:
         """The public API treats malformed JSON as an invalid body, not a 422."""
         return JSONResponse({"detail": "invalid request body"}, status_code=400)
     app.state.root, app.state.mapping_path = root, mapping_path
-    app.state.catalog_snapshot = CatalogSnapshot({})
+    app.state.catalog_snapshot = initial_catalog
     app.state.catalog_lock = threading.Lock()
     app.state.mapping_lock = threading.Lock()
     app.state.authorizer = authorizer if authorizer is not None else AllowAllAuthorizer()
@@ -91,7 +132,10 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
     app.openapi = openapi
     def mapping_snapshot() -> dict:
         try:
-            return load(mapping_path)
+            document = load(mapping_path)
+            if tree_enabled:
+                validate_tree(document)
+            return document
         except ValueError as error:
             raise HTTPException(503, "mapping file is invalid") from error
     @app.get("/api/v1/health")
@@ -114,6 +158,8 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
             if if_match is not None:
                 try:
                     current = load(mapping_path)
+                    if tree_enabled:
+                        validate_tree(current)
                 except ValueError:
                     # Mapping file is corrupt; allow atomic recovery
                     # regardless of the optional If-Match header.
@@ -123,7 +169,10 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
                     if if_match != current_etag:
                         raise HTTPException(status_code=412, detail="precondition failed")
             try:
-                return save(mapping_path, body)
+                document = validate_document(body)
+                if tree_enabled:
+                    validate_tree(document)
+                return save(mapping_path, document)
             except ValueError as error:
                 raise HTTPException(400, str(error)) from error
             except OSError as error:
@@ -159,9 +208,52 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
             return JSONResponse({"local_path": local_path, "algorithm": algorithm, "profile": hash_profile(algorithm), **result})
         finally:
             app.state.hash_capacity.release()
+    original_route_class = app.router.route_class
+    if tree_enabled:
+        app.router.route_class = _ResourceRoute
     @app.api_route("/res/{virtual_path:path}", methods=["GET", "HEAD"], dependencies=[Depends(require(Scope.RESOURCE_READ))])
     def resource(request: Request, virtual_path: str):
-        try: document = mapping_snapshot()
-        except HTTPException: return JSONResponse({"error": {"code": "content_unavailable"}}, status_code=503)
-        return resource_response(request, virtual_path, document, app.state.catalog_snapshot.sources, root)
+        try:
+            view = ResourceView(mapping_snapshot(), app.state.catalog_snapshot.sources, tree=tree_enabled)
+        except HTTPException:
+            return JSONResponse({"error": {"code": "content_unavailable"}}, status_code=503,
+                                headers=NO_STORE if tree_enabled or enhanced_http or force_download or resource_cache_policy != "no-cache" else None)
+        node = view.resolve(virtual_path) if tree_enabled else None
+        if node is not None and node.collection:
+            if not enable_autoindex:
+                return Response(status_code=404, headers=NO_STORE)
+            require(Scope.RESOURCE_LIST)(request)
+            return listing(request, view, node)
+        return resource_response(request, virtual_path, view, root,
+                                 enhanced_http=enhanced_http, cache_policy=resource_cache_policy,
+                                 cache_max_age=resource_cache_max_age, force_download=force_download,
+                                 no_store_failures=tree_enabled)
+    if tree_enabled:
+        # Explicit bare-root routes avoid an implicit redirect when mounted.
+        @app.api_route("/res", methods=["GET", "HEAD"], dependencies=[Depends(require(Scope.RESOURCE_READ))])
+        def resource_root(request: Request):
+            return resource(request, "")
+    if enable_webdav:
+        @app.api_route("/res", methods=["OPTIONS"], dependencies=[Depends(require(Scope.RESOURCE_READ))])
+        @app.api_route("/res/{virtual_path:path}", methods=["OPTIONS"], dependencies=[Depends(require(Scope.RESOURCE_READ))])
+        def options(request: Request):
+            return Response(status_code=204, headers={**NO_STORE, "Allow": "GET, HEAD, OPTIONS, PROPFIND"})
+
+        @app.api_route("/res/{virtual_path:path}", methods=["PROPFIND"], dependencies=[Depends(require(Scope.RESOURCE_READ))])
+        async def properties(request: Request, virtual_path: str):
+            try:
+                view = ResourceView(mapping_snapshot(), app.state.catalog_snapshot.sources, tree=True)
+            except HTTPException:
+                return dav_error(503, "content-unavailable", namespace="urn:rfg")
+            node = view.resolve(virtual_path)
+            if node is None:
+                return Response(status_code=404, headers=NO_STORE)
+            if node.collection:
+                require(Scope.RESOURCE_LIST)(request)
+            return await propfind(request, view, node)
+
+        @app.api_route("/res", methods=["PROPFIND"], dependencies=[Depends(require(Scope.RESOURCE_READ))])
+        async def properties_root(request: Request):
+            return await properties(request, "")
+    app.router.route_class = original_route_class
     return app

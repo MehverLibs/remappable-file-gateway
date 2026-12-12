@@ -18,6 +18,7 @@ class Scope:
     META_WRITE: Final = "meta:write"
     HASHES_COMPUTE: Final = "hashes:compute"
     RESOURCE_READ: Final = "resource:read"
+    RESOURCE_LIST: Final = "resource:list"
 
 class Authorizer(Protocol):
     def authorize(self, request: Request, scope: str) -> bool: ...

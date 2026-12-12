@@ -2,25 +2,54 @@
 
 Source files and ZIP members are opened *before* response headers are built so
 that a preparation failure reliably produces HTTP 503 without partial status or
-body headers.  Opened handles are owned by the response generator, which closes
-them in ``finally`` even when the client disconnects.
+body headers. The response owns opened handles and closes them in its ASGI
+``finally``, even when sending headers fails before the generator starts.
 """
 from __future__ import annotations
 
 import hashlib
 import mimetypes
 import os
+import re
 import stat
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import BinaryIO
+from urllib.parse import quote
 
 from fastapi import Request
 from fastapi.responses import Response, StreamingResponse
 
 from .catalog import MAX_ZIP_MEMBER_BYTES, Source, _identity, _safe_member
 from .sources import SourceStaleError
+from .resource_tree import ResourceView
+
+
+class _PreparedStreamingResponse(StreamingResponse):
+    """Own prepared source handles independently of generator iteration."""
+
+    def __init__(self, iterator: Iterator[bytes], *, handles: tuple, **kwargs):
+        self._handles = handles
+        try:
+            super().__init__(iterator, **kwargs)
+        except BaseException:
+            self._close_handles()
+            raise
+
+    def _close_handles(self) -> None:
+        for handle in self._handles:
+            try:
+                handle.close()
+            except Exception:
+                # Attempt every close even if another source handle fails.
+                pass
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._close_handles()
 
 
 def _etag(entry: dict, source: Source) -> str:
@@ -218,26 +247,58 @@ def _archive(
             pass
 
 
-def response(request: Request, virtual_path: str, mapping: dict, catalog: dict[str, Source], root: Path) -> Response:
-    entries = [entry for entry in mapping["entries"] if entry["virtual_path"] == virtual_path]
-    if not entries:
-        return Response(status_code=404)
-    if len(entries) != 1:
-        return Response(status_code=503)
-    entry = entries[0]
-    source = catalog.get(entry["local_path"])
+def _none_match(value: str | None, etag: str) -> bool:
+    if value is None:
+        return False
+    if value.strip() == "*":
+        return True
+    tag = r'(?:W/)?"[\x21\x23-\x7e\x80-\xff]*"'
+    # HTTP list syntax tolerates empty members, but not malformed entity tags.
+    if not re.fullmatch(r"[ \t]*(?:" + tag + r")?(?:[ \t]*,[ \t]*(?:" + tag + r")?)*[ \t]*", value):
+        return False
+    return any(match.group().removeprefix("W/") == etag for match in re.finditer(tag, value))
+
+
+def _disposition(virtual_path: str) -> str:
+    name = virtual_path.rsplit("/", 1)[-1]
+    name = "".join(c if ord(c) >= 32 and ord(c) != 127 and not 0xD800 <= ord(c) <= 0xDFFF else "_" for c in name)
+    fallback = "".join(c if 32 <= ord(c) < 127 and c not in '\\"' else "_" for c in name) or "download"
+    return f'attachment; filename="{fallback}"; filename*=UTF-8\'\'{quote(name, safe="")}'
+
+
+def response(request: Request, virtual_path: str, view: ResourceView, root: Path,
+             *, enhanced_http: bool = False, cache_policy: str = "no-cache", cache_max_age: int = 300,
+             force_download: bool = False, no_store_failures: bool = False) -> Response:
+    configured = enhanced_http or cache_policy != "no-cache" or force_download or no_store_failures
+    failure_headers = {"Cache-Control": "no-store"} if configured else {}
+    node = view.resolve(virtual_path)
+    if node is None or node.collection:
+        return Response(status_code=404, headers=failure_headers)
+    entry, source = node.entry, node.source
     if source is None:
-        return Response(status_code=503)
+        return Response(status_code=503, headers=failure_headers)
     total = source.size
     etag = _etag(entry, source)
     headers = {"Accept-Ranges": "bytes", "ETag": etag, "Cache-Control": "no-cache",
                "X-Content-Type-Options": "nosniff", "Content-Type": mimetypes.guess_type(virtual_path)[0] or "application/octet-stream"}
-    if request.headers.get("if-none-match") == etag:
+    headers["Cache-Control"] = f"public, max-age={cache_max_age}" if cache_policy == "public" else cache_policy
+    if force_download:
+        headers["Content-Disposition"] = _disposition(virtual_path)
+    none_match = ",".join(request.headers.getlist("if-none-match")) if enhanced_http else request.headers.get("if-none-match")
+    if (_none_match(none_match, etag) if enhanced_http else none_match == etag):
         return Response(status_code=304, headers=headers)
+    range_header = request.headers.get("range")
+    if enhanced_http:
+        if_range = request.headers.getlist("if-range")
+        if request.method == "HEAD" or (if_range and (len(if_range) != 1 or if_range[0].strip(" \t") != etag)):
+            range_header = None
     try:
-        selected = _range(request.headers.get("range"), total)
+        selected = _range(range_header, total)
     except (ValueError, OverflowError):
         headers["Content-Range"] = f"bytes */{total}"
+        if configured:
+            headers["Cache-Control"] = "no-store"
+            headers.pop("Content-Disposition", None)
         return Response(status_code=416, headers=headers)
     start, end = selected if selected else (0, max(0, total - 1))
     count, status = (end - start + 1 if total else 0), 206 if selected else 200
@@ -259,9 +320,9 @@ def response(request: Request, virtual_path: str, mapping: dict, catalog: dict[s
             else:
                 _prepare_ordinary(root, source, start).close()
         except SourceStaleError:
-            return Response(status_code=503)
+            return Response(status_code=503, headers=failure_headers)
         except Exception:
-            return Response(status_code=503)
+            return Response(status_code=503, headers=failure_headers)
         return Response(status_code=status, headers=headers)
 
     # Open and validate the source *before* building StreamingResponse so that
@@ -270,12 +331,14 @@ def response(request: Request, virtual_path: str, mapping: dict, catalog: dict[s
         if source.member:
             archive, member, archive_handle = _prepare_archive(root, source, start)
             iterator = _archive(archive, member, archive_handle, count)
+            handles = (member, archive, archive_handle)
         else:
             handle = _prepare_ordinary(root, source, start)
             iterator = _ordinary(handle, count)
+            handles = (handle,)
     except SourceStaleError:
-        return Response(status_code=503)
+        return Response(status_code=503, headers=failure_headers)
     except Exception:
-        return Response(status_code=503)
+        return Response(status_code=503, headers=failure_headers)
 
-    return StreamingResponse(iterator, status_code=status, headers=headers)
+    return _PreparedStreamingResponse(iterator, handles=handles, status_code=status, headers=headers)

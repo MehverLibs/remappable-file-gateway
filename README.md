@@ -1,6 +1,6 @@
 # RemappableFileGateway
 
-RemappableFileGateway is an installable Python package with a deliberately narrow, stable core: `rfg.api.create_app(resource_root, data_directory, *, authorizer=None)`, the versioned HTTP API, mapping persistence at `<data>/rfg/mapping.json`, and fixed ZIP safety limits plus Pillow-derived image protection. It does not configure a server, read environment variables, or host a UI.
+RemappableFileGateway is an installable Python package with a deliberately narrow, stable core: `rfg.api.create_app`, the versioned management API, unversioned mapped resources, mapping persistence at `<data>/rfg/mapping.json`, and fixed ZIP safety limits plus Pillow-derived image protection. It does not configure a server or read environment variables. Optional server-rendered resource listings and read-only DAV discovery share `/res`; neither is a file manager.
 
 `demo/` is a copyable standalone starter with a fixed published Wheel dependency. `demo/wheel-demo-bridge/` contains optional local Wheel tooling: one script builds from this repository, while explicit-artifact helpers also work after copying the starter. The Demo UI is not an API or integration contract.
 
@@ -12,7 +12,7 @@ The Wheel is installed into the business backend and mounted on its FastAPI host
 
 ![RFG Wheel integration architecture](docs/rfg-integration-architecture.svg)
 
-- [OpenAPI 3.1 schema](docs/api/openapi.yaml)
+- [OpenAPI 3.2 schema](docs/api/openapi.yaml)
 - [API companion](docs/api/contract.md)
 - [Standalone demo](demo/README.md)
 
@@ -49,7 +49,7 @@ python -m pip install dist/remappable_file_gateway-*.whl
 A downstream application can lock the package to an exact version in its own dependency file, for example:
 
 ```text
-remappable-file-gateway==1.0.0
+remappable-file-gateway==1.1.0
 ```
 
 This repository can be configured for public PyPI publishing when its release process is ready; it does not imply that every fork or deployment is published there.
@@ -86,7 +86,7 @@ Provide credentials through Twine configuration, keyring, or environment variabl
 
 ## Embed the Package
 
-RFG is an application factory intended to be mounted by a host FastAPI application. The host owns server startup, its own configuration, authentication, and UI hosting. RFG accepts only the resource root, data root, and optional authorization policy. `rfg.auth.Scope` supplies the stable scope names passed to the policy; a policy can raise `AuthorizationDenied` to return a 403 without importing FastAPI:
+RFG is an application factory intended to be mounted by a host FastAPI application. The host owns server startup, configuration, authentication, and application UI hosting. `rfg.auth.Scope` supplies stable scope names; a policy can raise `AuthorizationDenied` to return a 403 without importing FastAPI:
 
 ```python
 from pathlib import Path
@@ -115,6 +115,49 @@ host = FastAPI()
 host.mount("/rfg", rfg_app)
 ```
 
-Mounting changes the public routes to `/rfg/api/v1/*`, `/rfg/res/*`, and `/rfg/docs`. The package defaults to `AllowAllAuthorizer`, which is suitable only for trusted local use; a production host must pass its own permission implementation. RFG does not start Uvicorn, read environment variables, or host a UI itself.
+Mounting changes the public routes to `/rfg/api/v1/*`, `/rfg/res/*`, and `/rfg/docs`. The package defaults to `AllowAllAuthorizer`, which is suitable only for trusted local use; a production host must pass its own permission implementation. RFG does not start Uvicorn, read environment variables, or host an application UI; optional resource index pages are described below.
+
+### Optional resource integrations
+
+Version 1.1 preserves the old factory calls and default responses:
+
+```python
+rfg_app = create_app(
+    resource_root=library_root, data_directory=data_directory,
+    authorizer=HostAuthorizer(),
+    enable_autoindex=False, enable_webdav=False,
+    enhanced_http=False,
+    resource_cache_policy="no-cache", resource_cache_max_age=300,
+    force_download=False,
+)
+```
+
+Enable `enable_autoindex` for human-readable collection HTML, or independently
+`enable_webdav` for OPTIONS and Depth 0/1 PROPFIND. Both use `/res` and implicit
+collections, never a separate alias or JSON directory API. Files remain original
+bytes, including `index.html`; no preview or index execution is added. The host
+policy must also grant `Scope.RESOURCE_LIST` to browsing roles, for example
+`return scope in {Scope.RESOURCE_READ, Scope.RESOURCE_LIST}` for a trusted read-only
+role. This is collection-level authorization, not per-entry ACL filtering. Neither
+integration exposes local paths or claims full DAV filesystem compliance.
+
+Enabling either validates mapping synchronously and raises ValueError on invalid
+documents or file/ancestor collisions such as `a` and `a/b`; the host can catch it
+before mounting. Ghost mappings are legal. PUT and external edits obey the same
+rule without changing the mapping format. Enabled instances initialize their
+catalog synchronously, including when mounted; no management request is needed.
+Default instances retain the old catalog lifecycle: the host must arrange the
+child lifespan or explicitly refresh meta/local, because mounting alone does not
+guarantee child lifespan execution.
+
+`enhanced_http` enables list/weak/wildcard If-None-Match, strong-ETag If-Range and
+HEAD ignoring Range; off preserves the old exact-only and HEAD Range semantics.
+`force_download` independently uses the virtual basename for attachment names.
+Cache policy is exactly `no-cache`, `no-store`, or `public`; public emits
+`public, max-age=N` with an integer TTL 0..31536000 (default 300). Only explicitly
+public content should use public caching. Directory/DAV and new errors use
+no-store. See the [companion](docs/api/contract.md) for limits and property status
+rules. The canonical schema describes optional capabilities even when disabled
+in an instance; documentation UI support for OpenAPI 3.2 may vary by tool version.
 
 Image hashing captures Pillow's current default when `rfg.hashes` first imports; RFG does not change Pillow on import and temporarily restores its process-global setting after each locked image open. ZIP member size, total size, compression ratio, and entry-count limits are always enforced. The wheel packages the canonical `docs/api/openapi.yaml` as `rfg/openapi.yaml`; runtime `/openapi.json` and `/docs` use that schema.

@@ -98,3 +98,20 @@ def test_runtime_openapi_is_canonical_when_mounted(library_root: Path, data_dir:
         assert "422" not in schema["paths"]["/api/v1/hashes"]["post"]["responses"]
         assert "image_too_large" in schema["components"]["schemas"]["HashFailed"]["properties"]["code"]["enum"]
         assert "configured pixel limit" not in str(schema)
+
+
+@pytest.mark.parametrize("options,dotall", [
+    ({}, False), ({"enhanced_http": True}, False),
+    ({"enable_autoindex": True}, True), ({"enable_webdav": True}, True),
+])
+def test_resource_route_dotall_is_scoped_and_factory_restores_route_class(library_root, data_dir, options, dotall):
+    import re
+    from fastapi.routing import APIRoute
+
+    app = create_app(library_root, data_dir, **options)
+    resources = [route for route in app.routes if route.path == "/res/{virtual_path:path}"]
+    assert resources
+    assert all(bool(route.path_regex.flags & re.DOTALL) == dotall for route in resources)
+    assert app.router.route_class is APIRoute
+    app.add_api_route("/host-added/{path:path}", lambda path: path)
+    assert not app.routes[-1].path_regex.flags & re.DOTALL

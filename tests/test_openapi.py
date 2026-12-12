@@ -1,0 +1,72 @@
+"""Validate the canonical 3.2 contract, not generated FastAPI routes."""
+from pathlib import Path
+from urllib.parse import unquote
+
+import pytest
+import yaml
+from fastapi.testclient import TestClient
+from jsonschema import Draft202012Validator
+from openapi_spec_validator import OpenAPIV32SpecValidator
+
+from rfg import __version__
+from rfg.api import create_app
+from rfg.mapping import safe_path
+from rfg.resource_tree import Node, href
+from starlette.requests import Request
+
+
+def canonical_schema():
+    return yaml.safe_load((Path(__file__).resolve().parents[1] / "docs/api/openapi.yaml").read_text())
+
+
+PATH_VECTORS = [
+    "a", "dir/file", "dir", "dir/", "dir//", "../", "a/../b", "a/./b",
+    "", "/", "/a", "a//b", "a\\b", "a\x00b", "a\n\\b", "a\n\x00b",
+    "a\n/../b", "a\n/./b", "a\n/b", "a\nb", "a\rb", "a\tb", "a\n",
+    ".", "..", "a/.", "a/..", "a/.\n", "a/..\n", "目录/文件",
+]
+
+
+@pytest.mark.parametrize("path", PATH_VECTORS)
+def test_mapping_path_schema_matches_runtime(path):
+    schema = canonical_schema()["components"]["schemas"]["SafePath"]
+    try:
+        safe_path(path)
+        expected = True
+    except ValueError:
+        expected = False
+    assert Draft202012Validator(schema).is_valid(path) == expected
+
+
+@pytest.mark.parametrize("path,valid", [
+    ("file", True), ("dir", True), ("dir/", True), ("dir//", False),
+    ("../", False), ("a\n/b/", True), ("a\n/../b/", False), ("", False), ("/", False),
+])
+def test_resource_url_parameter_schema(path, valid):
+    schema = canonical_schema()
+    reference = schema["components"]["parameters"]["VirtualPath"]["schema"]["$ref"]
+    assert reference != "#/components/schemas/SafePath"
+    assert Draft202012Validator(schema["components"]["schemas"][reference.rsplit("/", 1)[-1]]).is_valid(path) == valid
+
+
+def test_generated_hrefs_match_resource_parameter_schema():
+    schema = canonical_schema()
+    reference = schema["components"]["parameters"]["VirtualPath"]["schema"]["$ref"]
+    validator = Draft202012Validator(schema["components"]["schemas"][reference.rsplit("/", 1)[-1]])
+    request = Request({"type": "http", "root_path": "/host", "headers": []})
+    for node in [Node("file", {"virtual_path": "file"}), Node("dir"), Node("dir/child"), Node("line\nname")]:
+        url = href(request, node)
+        assert validator.is_valid(unquote(url.removeprefix("/host/res/")))
+    assert href(request, Node("")) == "/host/res/"
+    assert "/res" in schema["paths"] and "/res/" in schema["paths"]
+
+
+def test_canonical_contract(library_root, data_dir):
+    canonical = yaml.safe_load((Path(__file__).resolve().parents[1] / "docs/api/openapi.yaml").read_text())
+    OpenAPIV32SpecValidator(canonical).validate()
+    assert canonical["openapi"] == "3.2.0"
+    assert canonical["info"]["version"] == __version__ == "1.1.0"
+    assert "207" in canonical["paths"]["/res/{virtual_path}"]["additionalOperations"]["PROPFIND"]["responses"]
+    with TestClient(create_app(library_root, data_dir)) as client:
+        assert client.get("/openapi.json").json() == canonical
+        assert client.get("/docs").status_code == 200
