@@ -1,6 +1,6 @@
-/* RemappableFileGateway demo design system: light neutral surfaces, a single
+/* RemappableFileGateway example design system: light neutral surfaces, a single
    indigo accent, system fonts, and state conveyed by text + glyph, never by
-   color alone. Shared by the demo; the app adds its own layout CSS. */
+   color alone. Shared by the example; the app adds its own layout CSS. */
 
 :root {
   --bg: #f4f5f8;

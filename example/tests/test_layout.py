@@ -14,13 +14,13 @@ def test_copyable_starter_layout() -> None:
         ".gitignore",
         ".gitattributes",
         "docs/API.md",
-        "wheel-demo-bridge/Dockerfile",
-        "wheel-demo-bridge/README.md",
-        "wheel-demo-bridge/build-local-wheel-image.sh",
-        "wheel-demo-bridge/clean.bat",
-        "wheel-demo-bridge/smoke-image.sh",
-        "wheel-demo-bridge/install-local-wheel.bat",
-        "wheel-demo-bridge/install-local-wheel-and-build-image.bat",
+        "wheel-example-bridge/Dockerfile",
+        "wheel-example-bridge/README.md",
+        "wheel-example-bridge/build-local-wheel-image.sh",
+        "wheel-example-bridge/clean.bat",
+        "wheel-example-bridge/smoke-image.sh",
+        "wheel-example-bridge/install-local-wheel.bat",
+        "wheel-example-bridge/install-local-wheel-and-build-image.bat",
     }
     assert all((ROOT / path).is_file() for path in required)
     assert not (ROOT / "tools").exists()
@@ -40,7 +40,7 @@ def test_default_container_uses_only_starter_and_pypi() -> None:
 
 
 def test_bridge_is_context_local_and_scripts_are_windows_safe() -> None:
-    dockerfile = (ROOT / "wheel-demo-bridge/Dockerfile").read_text(encoding="utf-8")
+    dockerfile = (ROOT / "wheel-example-bridge/Dockerfile").read_text(encoding="utf-8")
     assert "COPY .wheel-staging/ /tmp/wheels/" in dockerfile
     assert "COPY ../" not in dockerfile and "pyproject" not in dockerfile and "docs/" not in dockerfile
     copy_lines = [line.strip() for line in dockerfile.splitlines() if line.startswith("COPY ")]
@@ -54,7 +54,7 @@ def test_bridge_is_context_local_and_scripts_are_windows_safe() -> None:
         ))
         for line in copy_lines
     )
-    for script in (ROOT / "wheel-demo-bridge").glob("*.bat"):
+    for script in (ROOT / "wheel-example-bridge").glob("*.bat"):
         content = script.read_bytes()
         lower = content.lower()
         assert b"\r\n" in content and b"\n" not in content.replace(b"\r\n", b"")
@@ -65,19 +65,19 @@ def test_bridge_is_context_local_and_scripts_are_windows_safe() -> None:
             assert b"%~dp0\\..\\.." in content
         else:
             assert b"..\\.." not in content
-    install_script = (ROOT / "wheel-demo-bridge/install-local-wheel.bat").read_text(encoding="utf-8")
-    image_script = (ROOT / "wheel-demo-bridge/install-local-wheel-and-build-image.bat").read_text(encoding="utf-8")
+    install_script = (ROOT / "wheel-example-bridge/install-local-wheel.bat").read_text(encoding="utf-8")
+    image_script = (ROOT / "wheel-example-bridge/install-local-wheel-and-build-image.bat").read_text(encoding="utf-8")
     assert "EnableDelayedExpansion" in install_script and "!PYTHON!" in install_script
     assert "EnableDelayedExpansion" in image_script and "!IMAGE_TAG!" in image_script
     assert 'set /p "RFG_WHEEL=Local wheel path: "' in install_script
     assert "!PYTHON! -m pip wheel --no-deps" in image_script
     assert "!REPO_ROOT!\\pyproject.toml" in image_script
-    clean_script = (ROOT / "wheel-demo-bridge/clean.bat").read_text(encoding="utf-8").lower()
+    clean_script = (ROOT / "wheel-example-bridge/clean.bat").read_text(encoding="utf-8").lower()
     assert "data" not in clean_script.replace("data and .env were preserved", "")
     assert "frontend\\node_modules" in clean_script and "frontend\\dist" in clean_script
-    bridge_shell = (ROOT / "wheel-demo-bridge/build-local-wheel-image.sh").read_text(encoding="utf-8")
+    bridge_shell = (ROOT / "wheel-example-bridge/build-local-wheel-image.sh").read_text(encoding="utf-8")
     assert ".wheel-staging" in bridge_shell and ".." not in bridge_shell.replace('"$0")/.."', "")
-    smoke_shell = (ROOT / "wheel-demo-bridge/smoke-image.sh").read_text(encoding="utf-8")
+    smoke_shell = (ROOT / "wheel-example-bridge/smoke-image.sh").read_text(encoding="utf-8")
     assert "/api/v1/health" in smoke_shell and "docker volume create" in smoke_shell
     assert "docker port" in smoke_shell and "docker logs \"$container\" || true" in smoke_shell
 

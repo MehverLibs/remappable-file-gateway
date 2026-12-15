@@ -8,13 +8,13 @@
  * - `GET  /api/v1/meta/map`      → the raw mapping document `{entries:[...]}`.
  * - `PUT  /api/v1/meta/map`      → submit the same JSON document wholesale;
  *   the backend validates and persists atomically. The backend accepts an
- *   optional If-Match, but this demo submits unconditional replacements.
+ *   optional If-Match, but this example submits unconditional replacements.
  * - `POST /api/v1/hashes`        → `{local_path,algorithm}`; returns one
  *   final HashResult (HTTP 200). 429 includes Retry-After and was not accepted.
  * - `GET|HEAD /res/{virtual_path}` → mapped content; `archive.rfg.zip!/member`
  *   is a legitimate local logical path on the local side of a mapping.
  *
- * The demo defaults to same-origin relative URLs; `?apiBase=https://host`
+ * The example defaults to same-origin relative URLs; `?apiBase=https://host`
  * (optionally with a path prefix) overrides the base so a single-file build
  * can be served standalone or statically hosted on another origin. Query overrides
  * accept only absolute http(s) URLs; invalid values safely use same-origin.

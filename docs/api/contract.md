@@ -89,7 +89,7 @@ the normal lifespan and explicit meta/local refresh retain their roles.
 
 ## Status and scope
 
-This is the normative companion to [`openapi.yaml`](openapi.yaml), the canonical machine-readable API schema. It specifies the v1 management API and unversioned readable virtual resources, including the optional integrations above. The package implements this contract. The optional `demo/` host is non-normative and does not extend it: its UI workflow, container files, environment variables, and Windows tools are not API v1 behavior.
+This is the normative companion to [`openapi.yaml`](openapi.yaml), the canonical machine-readable API schema. It specifies the v1 management API and unversioned readable virtual resources, including the optional integrations above. The package implements this contract. The optional `example/` host is non-normative and does not extend it: its UI workflow, container files, environment variables, and Windows tools are not API v1 behavior.
 
 **Terms.** A *resource root* is the deployment-selected local directory. A *catalog* is its safe, ephemeral scan. A *local path* identifies a catalogued ordinary file or `.rfg.zip` archive member. A *virtual path* is the public mapping key. A *mapping* is the `{"entries":[...]}` document persisted by an embedding host through the package.
 

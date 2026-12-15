@@ -1,5 +1,5 @@
 #!/bin/sh
-# Seed the Demo-owned UI into the persistent RFG data directory exactly once.
+# Seed the Example-owned UI into the persistent RFG data directory exactly once.
 set -eu
 
 : "${RFG_DATA_DIR:?RFG_DATA_DIR must be set}"

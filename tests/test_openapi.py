@@ -82,6 +82,6 @@ def test_release_metadata_matches_package_version():
     assert __version__ == version
     assert canonical_schema()["info"]["version"] == version
     pin = f"remappable-file-gateway=={version}"
-    assert (root / "demo/requirements.txt").read_text(encoding="utf-8").splitlines()[0] == pin
-    for filename in ("README.md", "demo/README.md"):
+    assert (root / "example/requirements.txt").read_text(encoding="utf-8").splitlines()[0] == pin
+    for filename in ("README.md", "example/README.md"):
         assert pin in (root / filename).read_text(encoding="utf-8")

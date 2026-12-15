@@ -4,8 +4,8 @@ cd /d "%~dp0\.."
 set "RFG_EXIT=0"
 set "IMAGE_TAG=%~1"
 set "REPO_ROOT=%~dp0\..\.."
-set "WHEEL_OUTPUT=wheel-demo-bridge\.wheel-output"
-if "!IMAGE_TAG!"=="" set "IMAGE_TAG=rfg-demo:local"
+set "WHEEL_OUTPUT=wheel-example-bridge\.wheel-output"
+if "!IMAGE_TAG!"=="" set "IMAGE_TAG=rfg-example:local"
 if not exist "!REPO_ROOT!\pyproject.toml" (
     echo RFG project pyproject.toml was not found: !REPO_ROOT!
     set "RFG_EXIT=1"
@@ -49,7 +49,7 @@ if not exist "!REPO_ROOT!\pyproject.toml" (
                     set "RFG_CALLER_SKIP_PAUSE="
                 )
                 set "RFG_SKIP_PAUSE=1"
-                call wheel-demo-bridge\install-local-wheel.bat "!RFG_WHEEL!"
+                call wheel-example-bridge\install-local-wheel.bat "!RFG_WHEEL!"
                 if errorlevel 1 (
                     echo Local wheel installation failed.
                     set "RFG_EXIT=1"
@@ -66,7 +66,7 @@ if not exist "!REPO_ROOT!\pyproject.toml" (
                             echo Failed to stage the local wheel.
                             set "RFG_EXIT=1"
                         ) else (
-                            docker build -f wheel-demo-bridge/Dockerfile --build-arg "RFG_WHEEL=!RFG_WHEEL_NAME!" -t "!IMAGE_TAG!" .
+                            docker build -f wheel-example-bridge/Dockerfile --build-arg "RFG_WHEEL=!RFG_WHEEL_NAME!" -t "!IMAGE_TAG!" .
                             if errorlevel 1 (
                                 echo Docker image build failed.
                                 set "RFG_EXIT=1"

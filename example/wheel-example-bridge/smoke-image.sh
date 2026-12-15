@@ -7,9 +7,9 @@ if [ "$#" -ne 1 ]; then
     exit 2
 fi
 
-container="rfg-demo-smoke-$$"
-resource_volume="rfg-demo-resource-$$"
-data_volume="rfg-demo-data-$$"
+container="rfg-example-smoke-$$"
+resource_volume="rfg-example-resource-$$"
+data_volume="rfg-example-data-$$"
 cleanup() {
     docker rm -f "$container" >/dev/null 2>&1 || true
     docker volume rm -f "$resource_volume" "$data_volume" >/dev/null 2>&1 || true

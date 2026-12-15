@@ -1,10 +1,10 @@
-name: Demo Reference Verification
+name: Example Reference Verification
 
 on:
   workflow_dispatch:
 
 jobs:
-  demo-backend:
+  example-backend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -13,17 +13,17 @@ jobs:
           python-version: "3.14"
       - run: python -m pip install --upgrade pip build
       - run: python -m build --wheel
-      - name: Test demo host against wheel
+      - name: Test example host against wheel
         run: |
           python -m venv .ci-venv
           wheel="$(realpath dist/*.whl)"
-          .ci-venv/bin/python -m pip install "$wheel" -r demo/backend/requirements.txt -r demo/requirements-test.txt
-          .ci-venv/bin/python -m pytest -q -o pythonpath= demo/tests
+          .ci-venv/bin/python -m pip install "$wheel" -r example/backend/requirements.txt -r example/requirements-test.txt
+          .ci-venv/bin/python -m pytest -q -o pythonpath= example/tests
   frontend:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: demo/frontend
+        working-directory: example/frontend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -45,8 +45,8 @@ jobs:
       - name: Build bridge image against local wheel
         run: |
           wheel="$(realpath dist/*.whl)"
-          sh demo/wheel-demo-bridge/build-local-wheel-image.sh "$wheel" rfg-demo-ci
-          sh demo/wheel-demo-bridge/smoke-image.sh rfg-demo-ci
+          sh example/wheel-example-bridge/build-local-wheel-image.sh "$wheel" rfg-example-ci
+          sh example/wheel-example-bridge/smoke-image.sh rfg-example-ci
   windows:
     runs-on: windows-latest
     env:
@@ -59,11 +59,11 @@ jobs:
           python-version: "3.14"
       - run: python -m pip install --upgrade pip build
       - run: python -m build --wheel
-      - name: Set up demo environment from local wheel
+      - name: Set up example environment from local wheel
         shell: cmd
-        working-directory: demo
-        run: for %%F in (..\dist\*.whl) do call wheel-demo-bridge\install-local-wheel.bat "%%~fF"
-      - name: Test demo host against installed wheel
+        working-directory: example
+        run: for %%F in (..\dist\*.whl) do call wheel-example-bridge\install-local-wheel.bat "%%~fF"
+      - name: Test example host against installed wheel
         shell: cmd
-        working-directory: demo
+        working-directory: example
         run: .venv\Scripts\python.exe -m pip install -r requirements-test.txt && .venv\Scripts\python.exe -m pytest -q -o pythonpath= tests

@@ -15,11 +15,11 @@ fi
 
 wheel_dir=$(CDPATH= cd -- "$(dirname -- "$wheel_path")" && pwd)
 wheel="$wheel_dir/$(basename "$wheel_path")"
-image_tag=${2:-rfg-demo:local}
-demo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-cd "$demo_root"
+image_tag=${2:-rfg-example:local}
+example_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$example_root"
 wheel_name=$(basename "$wheel")
 mkdir -p .wheel-staging
 trap 'rm -f -- ".wheel-staging/$wheel_name"; rmdir .wheel-staging 2>/dev/null || true' 0
 cp "$wheel" ".wheel-staging/$wheel_name"
-docker build -f wheel-demo-bridge/Dockerfile --build-arg "RFG_WHEEL=$wheel_name" -t "$image_tag" .
+docker build -f wheel-example-bridge/Dockerfile --build-arg "RFG_WHEEL=$wheel_name" -t "$image_tag" .

@@ -30,7 +30,7 @@ jobs:
               names = set(wheel.namelist())
           assert "rfg/openapi.yaml" in names
           assert any(name.endswith(".dist-info/licenses/LICENSE") for name in names)
-          assert not [name for name in names if name.startswith(("demo/", "tests/", "data/"))]
+          assert not [name for name in names if name.startswith(("example/", "tests/", "data/"))]
           PY
       - name: Test installed wheel
         run: |

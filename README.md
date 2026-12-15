@@ -2,9 +2,9 @@
 
 RemappableFileGateway is a Python package for serving local files through virtual URLs. Mount it in a FastAPI application to manage file mappings through a versioned API and serve mapped resources under `/res`. Optional directory pages and read-only WebDAV discovery let users browse those resources without adding file-management or write operations. Each application instance can configure limits on `.rfg.zip` members and archives; path and archive safety checks remain mandatory.
 
-`demo/` is a copyable standalone starter with a fixed published Wheel dependency. `demo/wheel-demo-bridge/` contains optional local Wheel tooling: one script builds from this repository, while explicit-artifact helpers also work after copying the starter.
+`example/` is a copyable standalone starter with a fixed published Wheel dependency. `example/wheel-example-bridge/` contains optional local Wheel tooling: one script builds from this repository, while explicit-artifact helpers also work after copying the starter.
 
-The documented `rfg.api.create_app` factory and API v1 contract are the supported integration surface. Hosts must not depend on `app.state`, package-private modules, Demo environment variables, or Demo UI behavior.
+The documented `rfg.api.create_app` factory and API v1 contract are the supported integration surface. Hosts must not depend on `app.state`, package-private modules, example environment variables, or example UI behavior.
 
 ## Integration Overview
 
@@ -14,7 +14,7 @@ The Wheel is installed into the business backend and mounted on its FastAPI host
 
 - [OpenAPI 3.2 schema](docs/api/openapi.yaml)
 - [API companion](docs/api/contract.md)
-- [Standalone demo](demo/README.md)
+- [Standalone example](example/README.md)
 
 ## Layout
 
@@ -22,11 +22,11 @@ The Wheel is installed into the business backend and mounted on its FastAPI host
 docs/api/          Versioned HTTP contract (OpenAPI schema and normative companion)
 src/               RFG package source
 tests/             Core library tests
-demo/              Copyable standalone starter
-  backend/         Demo host
+example/           Copyable standalone example starter
+  backend/         Example host
   frontend/        Reference frontend
   tests/           Reference-host tests
-  wheel-demo-bridge/ Optional local Wheel verification tools
+  wheel-example-bridge/ Optional local Wheel verification tools
 ```
 
 ## Wheel Distribution
@@ -56,17 +56,17 @@ This repository can be configured for public PyPI publishing when its release pr
 
 ## Verification
 
-No workflow runs on `push`, pull request, or a schedule. The Core and Demo workflows are purely manual: in GitHub, open **Actions**, select a workflow, and use **Run workflow**. The release workflow also runs its full gate when a GitHub Release is published.
+No workflow runs on `push`, pull request, or a schedule. The Core and Example workflows are purely manual: in GitHub, open **Actions**, select a workflow, and use **Run workflow**. The release workflow also runs its full gate when a GitHub Release is published.
 
 | Workflow | Run when | What it verifies |
 | --- | --- | --- |
 | `Core Wheel Verification` | before pushing a core-library change | Wheel contents and installed-Wheel core tests on Python 3.10 and 3.14 |
-| `Demo Reference Verification` | after changing `demo/`, or when validating the starter | Demo backend, frontend, local-Wheel Docker image, and Windows bridge |
-| `Release Verification And PyPI Publishing` | manually for release readiness, or automatically when a GitHub Release is published | Core Wheel Verification on Python 3.10 through 3.14 plus every Demo reference check; published releases attach the validated wheel and publish it to PyPI only after the gate passes |
+| `Example Reference Verification` | after changing `example/`, or when validating the starter | Example backend, frontend, local-Wheel Docker image, and Windows bridge |
+| `Release Verification And PyPI Publishing` | manually for release readiness, or automatically when a GitHub Release is published | Core Wheel Verification on Python 3.10 through 3.14 plus every Example reference check; published releases attach the validated wheel and publish it to PyPI only after the gate passes |
 
-`Core Wheel Verification` and `Demo Reference Verification` only verify. A manual run of `Release Verification And PyPI Publishing` also only verifies; it never uploads an asset or publishes. A published GitHub Release runs the same full gate first, then attaches the validated wheel to that Release and publishes it to PyPI only if every check passes. The Demo and release workflows consume Docker and Windows runner time, so use the release workflow rather than running every workflow by default.
+`Core Wheel Verification` and `Example Reference Verification` only verify. A manual run of `Release Verification And PyPI Publishing` also only verifies; it never uploads an asset or publishes. A published GitHub Release runs the same full gate first, then attaches the validated wheel to that Release and publishes it to PyPI only if every check passes. The Example and release workflows consume Docker and Windows runner time, so use the release workflow rather than running every workflow by default.
 
-For local checks, install a built Wheel and test dependencies before running the core or Demo checks. Frontend checks live in `demo/frontend`: `pnpm test` and `pnpm run build`.
+For local checks, install a built Wheel and test dependencies before running the core or Example checks. Frontend checks live in `example/frontend`: `pnpm test` and `pnpm run build`.
 
 ### Public PyPI publishing
 

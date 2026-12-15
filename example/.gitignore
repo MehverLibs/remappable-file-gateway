@@ -11,4 +11,4 @@ __pycache__/
 frontend/node_modules/
 frontend/dist/
 .wheel-staging/
-wheel-demo-bridge/.wheel-output/
+wheel-example-bridge/.wheel-output/

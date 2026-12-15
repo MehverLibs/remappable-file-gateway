@@ -1,4 +1,4 @@
-"""Standalone demo host for an installed RemappableFileGateway wheel."""
+"""Standalone example host for an installed RemappableFileGateway wheel."""
 from __future__ import annotations
 
 import os
@@ -24,19 +24,19 @@ def _required_directory(name: str, default: str, *, create: bool = False) -> Pat
     return path.resolve()
 
 
-def create_demo_app():
-    """Read demo-only configuration and attach its frontend to an RFG app."""
+def create_example_app():
+    """Read example-only configuration and attach its frontend to an RFG app."""
     resource = _required_directory("RFG_RESOURCE_PATH", "/resource")
     data = _required_directory("RFG_DATA_DIR", "/rfg-data", create=True)
     frontend = data / "index"
     if not (frontend / "index.html").is_file():
         raise RuntimeError(
-            f"Demo data root must contain index/index.html: {data / 'index' / 'index.html'}"
+            f"Example data root must contain index/index.html: {data / 'index' / 'index.html'}"
         )
     app = create_app(resource, data)
     # Added after RFG's routes, so API, resource, docs, and OpenAPI routes win.
-    app.mount("/", StaticFiles(directory=frontend, html=True), name="demo-frontend")
+    app.mount("/", StaticFiles(directory=frontend, html=True), name="example-frontend")
     return app
 
 
-app = create_demo_app()
+app = create_example_app()

@@ -5,13 +5,12 @@ RUN corepack enable && pnpm install --frozen-lockfile
 COPY frontend ./
 RUN pnpm run build
 
-FROM python:3.14-slim AS demo
-ARG RFG_WHEEL
+FROM python:3.14-slim AS example
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 RFG_RESOURCE_PATH=/resource RFG_DATA_DIR=/rfg-data
-COPY .wheel-staging/ /tmp/wheels/
-COPY backend/requirements.txt ./requirements.txt
-RUN test -n "$RFG_WHEEL" && pip install --no-cache-dir "/tmp/wheels/$RFG_WHEEL" -r requirements.txt && rm -rf /tmp/wheels requirements.txt
+COPY backend/requirements.txt ./backend/requirements.txt
+COPY requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 COPY backend ./backend
 COPY --from=frontend-builder /frontend/dist ./frontend
 COPY entrypoint.sh ./entrypoint.sh

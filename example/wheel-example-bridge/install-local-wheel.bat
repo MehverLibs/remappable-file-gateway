@@ -25,7 +25,7 @@ if "!RFG_WHEEL!"=="" (
         )
         !PYTHON! -m venv --clear .venv
         if errorlevel 1 (
-            echo Failed to create demo .venv.
+            echo Failed to create example .venv.
             set "RFG_EXIT=1"
         ) else (
             .venv\Scripts\python.exe -m pip install -r backend\requirements.txt "!RFG_WHEEL!"
