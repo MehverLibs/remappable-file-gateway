@@ -37,6 +37,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 import yaml
 from . import __version__
 from .auth import AllowAllAuthorizer, Authorizer, Scope, require
+from .archive import ArchiveLimits, resolve_limits
 from .catalog import CatalogSnapshot, scan
 from .content import response as resource_response
 from .mapping import load, save, validate_document
@@ -44,6 +45,7 @@ from .resource_tree import ResourceView, validate_tree
 from .resource_listing import NO_STORE, dav_error, listing, propfind
 from .hashes import HASH_ALGORITHMS, HashError, compute_hash, hash_profile
 from .mapping import safe_path
+from .sources import verify_rejection
 
 def _mapping_etag(document: dict) -> str:
     """Quoted ETag over the canonical JSON bytes of *document*."""
@@ -65,7 +67,8 @@ class _ResourceRoute(APIRoute):
 def create_app(resource_root: str | Path, data_directory: str | Path, *, authorizer: Authorizer | None = None,
                enable_autoindex: bool = False, enable_webdav: bool = False, enhanced_http: bool = False,
                resource_cache_policy: str = "no-cache", resource_cache_max_age: int = 300,
-               force_download: bool = False) -> FastAPI:
+               force_download: bool = False, archive_limits: ArchiveLimits | None = None) -> FastAPI:
+    limits = resolve_limits(archive_limits)
     root, data_dir = Path(resource_root).resolve(), Path(data_directory).resolve()
     if not root.is_dir(): raise ValueError("resource_root must be an existing directory")
     if not data_dir.is_dir(): raise ValueError("data_directory must be an existing directory")
@@ -85,11 +88,11 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
     tree_enabled = enable_autoindex or enable_webdav
     if tree_enabled:
         validate_tree(load(mapping_path))
-    initial_catalog = scan(root) if tree_enabled else CatalogSnapshot({})
+    initial_catalog = scan(root, archive_limits=limits) if tree_enabled else CatalogSnapshot({})
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         with app.state.catalog_lock:
-            app.state.catalog_snapshot = scan(root)
+            app.state.catalog_snapshot = scan(root, archive_limits=limits)
         yield
     # The canonical schema supplies its own relative server. Avoid FastAPI adding
     # a mount-specific absolute server ahead of it at /openapi.json.
@@ -143,7 +146,7 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
     @app.get("/api/v1/meta/local", dependencies=[Depends(require(Scope.META_READ))])
     def local() -> dict[str, list[dict[str, int | str]]]:
         with app.state.catalog_lock:
-            snapshot = scan(root)
+            snapshot = scan(root, archive_limits=limits)
             app.state.catalog_snapshot = snapshot
         return {"local_files": [{"local_path": path, "size_bytes": source.size} for path, source in snapshot.sources.items()]}
     @app.get("/api/v1/meta/map", dependencies=[Depends(require(Scope.META_READ))])
@@ -188,14 +191,25 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
         algorithm = body["algorithm"]
         if not isinstance(algorithm, str) or algorithm not in HASH_ALGORITHMS:
             raise HTTPException(400, "unsupported hash algorithm")
-        source = app.state.catalog_snapshot.sources.get(local_path)
-        if source is None:
+        snapshot = app.state.catalog_snapshot
+        source = snapshot.sources.get(local_path)
+        rejection = snapshot.rejections.get(local_path) if source is None else None
+        if source is None and rejection is None:
             raise HTTPException(404, "local path is not in current catalog")
+        if rejection is not None:
+            try:
+                verify_rejection(root, rejection)
+            except HashError as error:
+                detail = str(error)
+                return JSONResponse({"local_path": local_path, "algorithm": algorithm, "profile": hash_profile(algorithm),
+                                     "status": "failed", "value": None, "code": error.code, "detail": detail,
+                                     "error": {"code": error.code, "message": detail, "retryable": True}})
+            return JSONResponse({"error": {"code": "archive_policy_denied"}}, status_code=403, headers=NO_STORE)
         if not app.state.hash_capacity.acquire(blocking=False):
             return JSONResponse({"detail": "hash capacity is unavailable", "code": "capacity_exceeded"}, status_code=429, headers={"Retry-After": "1"})
         try:
             try:
-                value, code = compute_hash(root, source, algorithm)
+                value, code = compute_hash(root, source, algorithm, limits)
                 result = {"status": "succeeded", "value": value, "code": code, "detail": None, "error": None}
             except HashError as error:
                 detail = str(error)
@@ -214,7 +228,9 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
     @app.api_route("/res/{virtual_path:path}", methods=["GET", "HEAD"], dependencies=[Depends(require(Scope.RESOURCE_READ))])
     def resource(request: Request, virtual_path: str):
         try:
-            view = ResourceView(mapping_snapshot(), app.state.catalog_snapshot.sources, tree=tree_enabled)
+            snapshot = app.state.catalog_snapshot
+            view = ResourceView(mapping_snapshot(), snapshot.sources, tree=tree_enabled,
+                                rejections=snapshot.rejections, root=root)
         except HTTPException:
             return JSONResponse({"error": {"code": "content_unavailable"}}, status_code=503,
                                 headers=NO_STORE if tree_enabled or enhanced_http or force_download or resource_cache_policy != "no-cache" else None)
@@ -227,7 +243,7 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
         return resource_response(request, virtual_path, view, root,
                                  enhanced_http=enhanced_http, cache_policy=resource_cache_policy,
                                  cache_max_age=resource_cache_max_age, force_download=force_download,
-                                 no_store_failures=tree_enabled)
+                                  no_store_failures=tree_enabled, archive_limits=limits)
     if tree_enabled:
         # Explicit bare-root routes avoid an implicit redirect when mounted.
         @app.api_route("/res", methods=["GET", "HEAD"], dependencies=[Depends(require(Scope.RESOURCE_READ))])
@@ -242,7 +258,9 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
         @app.api_route("/res/{virtual_path:path}", methods=["PROPFIND"], dependencies=[Depends(require(Scope.RESOURCE_READ))])
         async def properties(request: Request, virtual_path: str):
             try:
-                view = ResourceView(mapping_snapshot(), app.state.catalog_snapshot.sources, tree=True)
+                snapshot = app.state.catalog_snapshot
+                view = ResourceView(mapping_snapshot(), snapshot.sources, tree=True,
+                                    rejections=snapshot.rejections, root=root)
             except HTTPException:
                 return dav_error(503, "content-unavailable", namespace="urn:rfg")
             node = view.resolve(virtual_path)

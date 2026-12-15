@@ -19,9 +19,10 @@ from typing import BinaryIO
 from urllib.parse import quote
 
 from fastapi import Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
-from .catalog import MAX_ZIP_MEMBER_BYTES, Source, _identity, _safe_member
+from .archive import ArchiveLimits, DEFAULT_ARCHIVE_LIMITS, checked_member
+from .catalog import Source, _identity
 from .sources import SourceStaleError
 from .resource_tree import ResourceView
 
@@ -116,7 +117,8 @@ def _prepare_ordinary(root: Path, source: Source, start: int) -> BinaryIO:
     return handle
 
 
-def _prepare_archive(root: Path, source: Source, start: int) -> tuple[zipfile.ZipFile, BinaryIO, BinaryIO]:
+def _prepare_archive(root: Path, source: Source, start: int,
+                     archive_limits: ArchiveLimits = DEFAULT_ARCHIVE_LIMITS) -> tuple[zipfile.ZipFile, BinaryIO, BinaryIO]:
     """Open archive, fstat fd against source, validate member, skip to *start*.
 
     Returns (archive, member, archive_handle).  All handles must be closed by the
@@ -160,18 +162,10 @@ def _prepare_archive(root: Path, source: Source, start: int) -> tuple[zipfile.Zi
     try:
         archive = zipfile.ZipFile(archive_handle)
         try:
-            info = archive.getinfo(source.member or "")
-            if (
-                _safe_member(info.filename) != source.member
-                or info.is_dir()
-                or info.flag_bits & 1
-                or stat.S_ISLNK(info.external_attr >> 16)
-                or sum(candidate.filename == info.filename for candidate in archive.infolist()) != 1
-                or info.file_size != source.size
-                or info.CRC != source.crc32
-                or info.file_size > MAX_ZIP_MEMBER_BYTES
-            ):
-                raise SourceStaleError("archive member changed since scan")
+            try:
+                checked_member(archive, source, archive_limits)
+            except ValueError as error:
+                raise SourceStaleError("archive member changed since scan") from error
             member = archive.open(source.member or "")
             # Skip to the requested range start.
             remaining_skip = start
@@ -268,7 +262,8 @@ def _disposition(virtual_path: str) -> str:
 
 def response(request: Request, virtual_path: str, view: ResourceView, root: Path,
              *, enhanced_http: bool = False, cache_policy: str = "no-cache", cache_max_age: int = 300,
-             force_download: bool = False, no_store_failures: bool = False) -> Response:
+              force_download: bool = False, no_store_failures: bool = False,
+              archive_limits: ArchiveLimits = DEFAULT_ARCHIVE_LIMITS) -> Response:
     configured = enhanced_http or cache_policy != "no-cache" or force_download or no_store_failures
     failure_headers = {"Cache-Control": "no-store"} if configured else {}
     node = view.resolve(virtual_path)
@@ -276,6 +271,11 @@ def response(request: Request, virtual_path: str, view: ResourceView, root: Path
         return Response(status_code=404, headers=failure_headers)
     entry, source = node.entry, node.source
     if source is None:
+        if view.policy_denied(node):
+            headers = {"Cache-Control": "no-store"}
+            if request.method == "HEAD":
+                return Response(status_code=403, headers=headers)
+            return JSONResponse({"error": {"code": "archive_policy_denied"}}, status_code=403, headers=headers)
         return Response(status_code=503, headers=failure_headers)
     total = source.size
     etag = _etag(entry, source)
@@ -309,7 +309,7 @@ def response(request: Request, virtual_path: str, view: ResourceView, root: Path
         # Match GET's pre-response source validation without streaming a body.
         try:
             if source.member:
-                archive, member, archive_handle = _prepare_archive(root, source, start)
+                archive, member, archive_handle = _prepare_archive(root, source, start, archive_limits)
                 try:
                     member.close()
                 finally:
@@ -329,7 +329,7 @@ def response(request: Request, virtual_path: str, view: ResourceView, root: Path
     # any preparation failure reliably returns 503 instead of a started stream.
     try:
         if source.member:
-            archive, member, archive_handle = _prepare_archive(root, source, start)
+            archive, member, archive_handle = _prepare_archive(root, source, start, archive_limits)
             iterator = _archive(archive, member, archive_handle, count)
             handles = (member, archive, archive_handle)
         else:

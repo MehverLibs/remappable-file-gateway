@@ -1,8 +1,4 @@
-"""Deterministic fixtures for the RFG backend test suite.
-
-All fixtures create self-cleaning temporary directories. No database, no
-sleep, no external dependencies beyond the rfg package itself.
-"""
+"""Temporary-directory fixtures and deterministic samples for RFG backend tests."""
 
 from __future__ import annotations
 
@@ -24,8 +20,7 @@ from rfg.catalog import ZIP_SUFFIX
 def workspace() -> Path:
     """A self-cleaning temporary directory for one test.
 
-    Returns the workspace root (reference-runtime equivalent), containing both the
-    resource library root and a sidecar data directory for Runtime state.
+    Provides the parent directory for the resource library and test data.
     """
     with tempfile.TemporaryDirectory() as base:
         base_path = Path(base)
@@ -42,7 +37,7 @@ def library_root(workspace: Path) -> Path:
 
 @pytest.fixture
 def data_dir(workspace: Path) -> Path:
-    """The Runtime data root, initially without index/ or rfg/ children."""
+    """The data root, initially without index/ or rfg/ children."""
     d = workspace / "data"
     d.mkdir()
     return d
@@ -50,7 +45,7 @@ def data_dir(workspace: Path) -> Path:
 
 @pytest.fixture
 def mapping_path(data_dir: Path) -> Path:
-    """Default Runtime-owned mapping path."""
+    """The default mapping file path under the data root."""
     return data_dir / "rfg" / "mapping.json"
 
 

@@ -9,9 +9,11 @@ import tempfile
 import threading
 import zlib
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 
-from .catalog import MAX_ZIP_MEMBER_BYTES, Source, _identity, _safe_member
+from .archive import ArchiveLimits, DEFAULT_ARCHIVE_LIMITS, checked_member
+from .catalog import Source, _identity
 from .sources import ChangedDuringHashError, HashError, SourceStaleError
 
 HASH_ALGORITHMS = ("crc32", "md5", "sha256", "ahash", "dhash", "phash")
@@ -161,58 +163,70 @@ def _verify(root: Path, source: Source) -> Path:
     return path
 
 
-def _member_info(path: Path, source: Source) -> zipfile.ZipInfo:
-    try:
-        with zipfile.ZipFile(path) as archive:
-            info = archive.getinfo(source.member or "")
-            if (_safe_member(info.filename) != source.member or info.is_dir() or info.flag_bits & 1
-                    or stat.S_ISLNK(info.external_attr >> 16)
-                    or sum(candidate.filename == info.filename for candidate in archive.infolist()) != 1
-                    or info.file_size != source.size or info.CRC != source.crc32
-                    or info.file_size > MAX_ZIP_MEMBER_BYTES):
-                raise SourceStaleError("archive member changed since scan")
-            return info
-    except KeyError as error:
-        raise SourceStaleError("archive member is unavailable") from error
-    except (OSError, zipfile.BadZipFile) as error:
-        raise SourceStaleError("archive is unavailable") from error
+def _verify_archive_handle(handle, source: Source) -> None:
+    st = os.fstat(handle.fileno())
+    if not stat.S_ISREG(st.st_mode):
+        raise SourceStaleError("source is unavailable")
+    if (st.st_size, st.st_mtime_ns, *_identity(st)) != (
+            source.physical_size, source.mtime_ns, source.device, source.inode):
+        raise SourceStaleError("source changed since scan")
 
 
-def _chunks(root: Path, source: Source):
+@contextmanager
+def _verified_archive(root: Path, source: Source, archive_limits: ArchiveLimits):
+    """Keep metadata validation and consumption on one fstat-verified handle."""
     path = _verify(root, source)
-    if source.member is None:
-        with path.open("rb") as input_file:
-            while chunk := input_file.read(1024 * 1024):
-                yield chunk
-    else:
-        _member_info(path, source)
-        try:
-            with zipfile.ZipFile(path) as archive, archive.open(source.member or "") as member:
+    try:
+        with path.open("rb") as handle:
+            _verify_archive_handle(handle, source)
+            # Detect replacement between the initial path check and open, even
+            # when the descriptor still refers to the original container.
+            _verify(root, source)
+            with zipfile.ZipFile(handle) as archive:
+                info = checked_member(archive, source, archive_limits)
+                yield archive, info
+                try:
+                    _verify_archive_handle(handle, source)
+                    _verify(root, source)
+                except (SourceStaleError, OSError) as error:
+                    raise ChangedDuringHashError("source changed during hash") from error
+    except (OSError, zipfile.BadZipFile, KeyError, ValueError,
+            RuntimeError, NotImplementedError, EOFError) as error:
+        raise SourceStaleError("archive member is unavailable") from error
+
+
+def _chunks(root: Path, source: Source, archive_limits: ArchiveLimits = DEFAULT_ARCHIVE_LIMITS):
+    if source.member is not None:
+        with _verified_archive(root, source, archive_limits) as (archive, info):
+            with archive.open(info) as member:
                 while chunk := member.read(1024 * 1024):
                     yield chunk
-        except (OSError, zipfile.BadZipFile, KeyError) as error:
-            raise SourceStaleError("archive member is unavailable") from error
+        return
+    path = _verify(root, source)
+    with path.open("rb") as input_file:
+        while chunk := input_file.read(1024 * 1024):
+            yield chunk
     try:
         _verify(root, source)
     except SourceStaleError as error:
         raise ChangedDuringHashError("source changed during hash") from error
 
 
-def compute_hash(root: Path, source: Source, algorithm: str) -> tuple[str, str]:
+def compute_hash(root: Path, source: Source, algorithm: str,
+                 archive_limits: ArchiveLimits = DEFAULT_ARCHIVE_LIMITS) -> tuple[str, str]:
     if algorithm not in HASH_ALGORITHMS:
         raise HashError("unsupported hash algorithm")
     if algorithm == "crc32" and source.member is not None:
-        _verify(root, source)
-        _member_info(root / source.relative_path, source)
-        return f"{source.crc32:08x}", "reused"
+        with _verified_archive(root, source, archive_limits) as (_archive, info):
+            return f"{info.CRC:08x}", "reused"
     if algorithm in {"crc32", "md5", "sha256"}:
         if algorithm == "crc32":
             value = 0
-            for chunk in _chunks(root, source):
+            for chunk in _chunks(root, source, archive_limits):
                 value = zlib.crc32(chunk, value)
             return f"{value & 0xffffffff:08x}", "computed"
         digest = hashlib.new(algorithm)
-        for chunk in _chunks(root, source):
+        for chunk in _chunks(root, source, archive_limits):
             digest.update(chunk)
         return digest.hexdigest(), "computed"
     # Always stream through a spool.  Unlike a bytearray this has no payload
@@ -223,7 +237,7 @@ def compute_hash(root: Path, source: Source, algorithm: str) -> tuple[str, str]:
         functions = {"ahash": imagehash.average_hash, "dhash": imagehash.dhash, "phash": imagehash.phash}
         with tempfile.SpooledTemporaryFile(max_size=IN_MEMORY_IMAGE_BYTES, mode="w+b") as payload:
             size = 0
-            for chunk in _chunks(root, source):
+            for chunk in _chunks(root, source, archive_limits):
                 _spool_io(lambda: payload.write(chunk))
                 size += len(chunk)
             _spool_io(lambda: payload.seek(0))

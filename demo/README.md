@@ -1,6 +1,6 @@
 # RFG starter
 
-Copy this directory's contents into a new project root. It is a standalone host and frontend starter that installs `remappable-file-gateway==1.0.0` from PyPI. The Wheel supplies the API; this project owns server startup and UI hosting. The default local and Docker paths require that pinned version to be published; use `wheel-demo-bridge/` before its first PyPI release.
+Copy this directory's contents into a new project root. It is a standalone host and frontend starter that installs `remappable-file-gateway==1.0.0` from PyPI. The Wheel supplies the API; this project owns server startup and UI hosting. The default local and Docker paths require that pinned version to be published. To test the current repository source instead, use `wheel-demo-bridge/` to build and install a local Wheel; the starter does not automatically follow the latest package version.
 
 ## Local setup
 
@@ -65,7 +65,7 @@ Host updates under the resource directory become visible to the container immedi
   rfg/mapping.json              the only file written by RFG
 ```
 
-The Wheel never serves the UI. The host serves `index/index.html` from the same data root that RFG uses for `rfg/mapping.json`; API and documentation routes take precedence. To upgrade a persisted UI, delete `<data>/index/index.html` before starting.
+The host, not the Wheel, serves the Demo application UI at `index/index.html` from the same data root that RFG uses for `rfg/mapping.json`; API and documentation routes take precedence. This is separate from the optional `/res` directory pages available in RFG 1.1. To upgrade a persisted UI, delete `<data>/index/index.html` before starting.
 
 ## Testing and local Wheel verification
 

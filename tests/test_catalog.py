@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 from conftest import make_encrypted_zip, symlink_or_skip, write_empty_zip, write_file, write_rfg_zip
-from rfg.catalog import MAX_ZIP_ENTRIES, MAX_ZIP_TOTAL_BYTES, Source, scan
+from rfg import ArchiveLimits
+from rfg.catalog import MAX_ZIP_ENTRIES, Source, scan
 
 
 # ---------------------------------------------------------------------------
@@ -208,29 +209,23 @@ class TestRfgZipEdgeCases:
         assert not snap.sources
         assert any("too many" in issue.lower() for issue in snap.issues)
 
-    def test_oversized_archive_decompressed_limit(self, library_root: Path) -> None:
-        """Exceeding MAX_ZIP_TOTAL_BYTES."""
-        path = library_root / "oversized.rfg.zip"
-        # Create a ZIP with total decompressed > MAX_ZIP_TOTAL_BYTES.
-        # To avoid actually writing 10 GB, we use a stored file with size
-        # recorded in the central directory that exceeds the limit.
-        # Since we can't write 10 GB, we write the minimum needed: 2 entries
-        # each claiming a large uncompressed size.
-        # Actually, the Python zipfile module computes file_size from the actual
-        # bytes written, so we can't cheat. We'll skip this test in CI since
-        # it requires massive disk — instead we test the limit via a synthetic
-        # approach.
-        pass  # Requires too much disk; the limit is tested implicitly in integration.
+    @pytest.mark.parametrize("total,allowed", [(3, True), (4, True), (5, False)])
+    def test_oversized_archive_decompressed_limit(self, library_root: Path, total: int, allowed: bool) -> None:
+        write_rfg_zip(library_root, "oversized.rfg.zip", {"a": b"x" * (total - 1), "b": b"x"})
+        snap = scan(library_root, archive_limits=ArchiveLimits(max_total_bytes=4))
+        assert bool(snap.sources) is allowed
+        assert bool(snap.rejections) is not allowed
+        if not allowed:
+            assert set(snap.rejections) == {"oversized.rfg.zip!/a", "oversized.rfg.zip!/b"}
 
     def test_nul_in_zip_entry_name_rejected(self, library_root: Path) -> None:
-        """ZIP entries with NUL bytes are unsafe."""
+        """Check NUL rejection directly in _safe_member, not through ZIP scanning."""
         path = library_root / "nul.rfg.zip"
         with zipfile.ZipFile(path, "w") as zf:
             zf.writestr("good.txt", "good")
-            # Deliberately write an entry with NUL — but zipfile may reject this.
-            # We create a raw ZIP entry instead.
+            # The archive contains only this ordinary entry, not a raw NUL entry.
             pass
-        # For practical purposes this tests _safe_member logic:
+        # Only the member-name validator is exercised by the assertion below.
         from rfg.catalog import _safe_member
         assert _safe_member("a\x00b") is None
 

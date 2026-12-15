@@ -4,14 +4,21 @@ from __future__ import annotations
 import os
 import stat
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
+from .archive import (ArchiveLimits, DEFAULT_ARCHIVE_LIMITS, archive_reason, duplicate_members,
+                      eligible_member, member_reason, resolve_limits, safe_member as _safe_member)
+
 ZIP_SUFFIX = ".rfg.zip"
-MAX_ZIP_MEMBER_BYTES = 1024 * 1024 * 1024
-MAX_ZIP_RATIO = 200
-MAX_ZIP_ENTRIES = 10000
-MAX_ZIP_TOTAL_BYTES = 10 * 1024 * 1024 * 1024
+# Bound the added member-header probes independently of host-selected ceilings.
+# This does not bound ZipFile's existing central-directory parsing work.
+_MAX_REFUSAL_PROBES = 10_000
+# Compatibility names describe defaults, not process-global policy switches.
+MAX_ZIP_MEMBER_BYTES = DEFAULT_ARCHIVE_LIMITS.max_member_bytes
+MAX_ZIP_RATIO = DEFAULT_ARCHIVE_LIMITS.max_compression_ratio
+MAX_ZIP_ENTRIES = DEFAULT_ARCHIVE_LIMITS.max_entries
+MAX_ZIP_TOTAL_BYTES = DEFAULT_ARCHIVE_LIMITS.max_total_bytes
 
 
 @dataclass(frozen=True)
@@ -29,19 +36,25 @@ class Source:
 
 
 @dataclass(frozen=True)
+class ArchiveIdentity:
+    relative_path: str
+    physical_size: int
+    mtime_ns: int
+    device: int
+    inode: int
+
+
+@dataclass(frozen=True)
+class ArchiveRejection:
+    identity: ArchiveIdentity
+    reason: str
+
+
+@dataclass(frozen=True)
 class CatalogSnapshot:
     sources: dict[str, Source]
     issues: tuple[str, ...] = ()
-
-
-def _safe_member(name: str) -> str | None:
-    if not name or "\x00" in name or "\\" in name:
-        return None
-    # Validate the ZIP's raw member name. PurePosixPath normalizes repeated
-    # separators and dot segments, which would otherwise hide unsafe input.
-    if name.startswith("/") or any(part in {"", ".", ".."} for part in name.split("/")):
-        return None
-    return name
+    rejections: dict[str, ArchiveRejection] = field(default_factory=dict)
 
 
 def _identity(st: os.stat_result) -> tuple[int, int]:
@@ -49,9 +62,11 @@ def _identity(st: os.stat_result) -> tuple[int, int]:
     return (0, 0) if os.name == "nt" else (st.st_dev, st.st_ino)
 
 
-def scan(root: Path) -> CatalogSnapshot:
+def scan(root: Path, *, archive_limits: ArchiveLimits | None = None) -> CatalogSnapshot:
     """Return only safe logical leaves. Problems are deliberately non-fatal."""
+    limits = resolve_limits(archive_limits)
     sources: dict[str, Source] = {}
+    rejections: dict[str, ArchiveRejection] = {}
     issues: list[str] = []
     for base, dirs, names in os.walk(root, followlinks=False):
         dirs[:] = sorted(d for d in dirs if not (Path(base) / d).is_symlink())
@@ -73,37 +88,69 @@ def scan(root: Path) -> CatalogSnapshot:
                 sources[relative] = Source(relative, relative, None, name, st.st_size, st.st_mtime_ns, device, inode)
                 continue
             try:
-                with zipfile.ZipFile(path) as archive:
-                    infos = archive.infolist()
-                    if len(infos) > MAX_ZIP_ENTRIES:
-                        issues.append("ZIP archive has too many entries")
+                identity = ArchiveIdentity(relative, st.st_size, st.st_mtime_ns, device, inode)
+                accepted: dict[str, Source] = {}
+                rejected: dict[str, ArchiveRejection] = {}
+                with path.open("rb") as handle:
+                    def unchanged(current: os.stat_result) -> bool:
+                        return (stat.S_ISREG(current.st_mode)
+                                and (current.st_size, current.st_mtime_ns, *_identity(current))
+                                == (identity.physical_size, identity.mtime_ns, identity.device, identity.inode))
+                    if not unchanged(os.fstat(handle.fileno())):
+                        issues.append("ZIP archive changed during scan")
                         continue
-                    total_size = sum(info.file_size for info in infos)
-                    if total_size > MAX_ZIP_TOTAL_BYTES:
-                        issues.append("ZIP archive decompressed size exceeds limit")
+                    with zipfile.ZipFile(handle) as archive:
+                        infos = archive.infolist()
+                        reason = archive_reason(infos, limits)
+                        if reason == "archive_entries_exceeded":
+                            issues.append("ZIP archive has too many entries")
+                        elif reason == "archive_total_size_exceeded":
+                            issues.append("ZIP archive decompressed size exceeds limit")
+                        duplicates = duplicate_members(infos)
+                        archive_rejection = ArchiveRejection(identity, reason) if reason else None
+                        probe_attempts = 0
+                        probe_budget_reported = False
+                        for info in infos:
+                            if not eligible_member(info, duplicates):
+                                issues.append("unsafe ZIP entry")
+                                continue
+                            member = info.filename
+                            logical = f"{relative}!/{member}"
+                            entry_reason = member_reason(info, limits)
+                            if archive_rejection or entry_reason:
+                                if probe_attempts >= _MAX_REFUSAL_PROBES:
+                                    if not probe_budget_reported:
+                                        issues.append("ZIP refusal probe budget exhausted")
+                                        probe_budget_reported = True
+                                    continue
+                                # A metadata ceiling alone is not enough evidence
+                                # for 403: local-header/read preparation may fail.
+                                # Probe this same container without reading payload.
+                                probe_attempts += 1
+                                try:
+                                    with archive.open(info):
+                                        pass
+                                except (OSError, zipfile.BadZipFile, RuntimeError,
+                                        NotImplementedError, ValueError, EOFError):
+                                    issues.append("unreadable ZIP entry")
+                                    continue
+                                rejected[logical] = archive_rejection or ArchiveRejection(identity, entry_reason)
+                            else:
+                                accepted[logical] = Source(logical, relative, member, member.rsplit("/", 1)[-1],
+                                                          info.file_size, st.st_mtime_ns, device, inode, info.CRC, st.st_size)
+                        if rejected:
+                            issues.append("ZIP entry exceeds archive policy")
+                    if path.is_symlink() or not unchanged(os.fstat(handle.fileno())) or not unchanged(path.stat()):
+                        issues.append("ZIP archive changed during scan")
                         continue
-                    names_seen: set[str] = set()
-                    duplicate_names: set[str] = set()
-                    for info in infos:
-                        if info.filename in names_seen:
-                            duplicate_names.add(info.filename)
-                        else:
-                            names_seen.add(info.filename)
-                    for info in infos:
-                        member = _safe_member(info.filename)
-                        is_link = stat.S_ISLNK(info.external_attr >> 16)
-                        unsafe = (
-                            member is None or info.is_dir() or bool(info.flag_bits & 1) or is_link
-                            or info.file_size > MAX_ZIP_MEMBER_BYTES
-                            or (info.compress_size and info.file_size / info.compress_size > MAX_ZIP_RATIO)
-                            or info.filename in duplicate_names
-                        )
-                        if unsafe:
-                            issues.append("unsafe ZIP entry")
-                            continue
-                        logical = f"{relative}!/{member}"
-                        sources[logical] = Source(logical, relative, member, member.rsplit("/", 1)[-1],
-                                                  info.file_size, st.st_mtime_ns, device, inode, info.CRC, st.st_size)
+                for logical, source in accepted.items():
+                    if logical not in sources or sources[logical].member is not None:
+                        sources[logical] = source
+                rejections.update(rejected)
             except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile):
                 issues.append("unreadable ZIP archive")
-    return CatalogSnapshot(dict(sorted(sources.items())), tuple(issues))
+    # An ordinary file may legitimately have a name containing !/. Its available
+    # source takes precedence over a logical ZIP refusal with the same key.
+    for logical in sources:
+        rejections.pop(logical, None)
+    return CatalogSnapshot(dict(sorted(sources.items())), tuple(issues), dict(sorted(rejections.items())))

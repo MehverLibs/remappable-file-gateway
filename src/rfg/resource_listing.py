@@ -54,7 +54,8 @@ def listing(request: Request, view: ResourceView, node: Node) -> Response:
         rows.append(f'<li><a href="{html.escape(href(request, view.nodes[parent]), quote=True)}">../</a></li>')
         budget += len(rows[-1].encode("utf-8"))
     for child in children:
-        size = "" if child.collection else str(child.source.size) + " bytes" if child.source else "unavailable"
+        size = ("" if child.collection else str(child.source.size) + " bytes" if child.source
+                else "forbidden" if view.policy_denied(child) else "unavailable")
         label = html.escape(child.name) + ("/" if child.collection else "")
         rows.append(f'<li><a href="{html.escape(href(request, child), quote=True)}">{label}</a> {size}</li>')
         budget += len(rows[-1].encode("utf-8"))
@@ -124,7 +125,7 @@ async def selector(request: Request) -> tuple[str, list[str]]:
     return mode, names
 
 
-def property_value(node: Node, name: str) -> tuple[int, str | None]:
+def property_value(node: Node, name: str, *, policy_denied: bool = False) -> tuple[int, str | None]:
     if name == DAV + "displayname":
         return 200, node.name
     if name == DAV + "resourcetype":
@@ -134,7 +135,7 @@ def property_value(node: Node, name: str) -> tuple[int, str | None]:
     if name == DAV + "getcontenttype":
         return 200, mimetypes.guess_type(node.path)[0] or "application/octet-stream"
     if node.source is None:
-        return 503, None
+        return (403 if policy_denied else 503), None
     if name == DAV + "getcontentlength":
         return 200, str(node.source.size)
     return 200, _etag(node.entry, node.source)
@@ -157,15 +158,19 @@ async def propfind(request: Request, view: ResourceView, node: Node) -> Response
         ET.SubElement(response, DAV + "href").text = href(request, current)
         names = requested if mode == "prop" else list(PROPERTIES[:2] if current.collection else PROPERTIES)
         groups: dict[int, ET.Element] = {}
+        denied = view.policy_denied(current)
         for name in names:
-            status, value = property_value(current, name)
+            status, value = property_value(current, name, policy_denied=denied)
             if mode == "propname":
                 status, value = 200, None
             if status not in groups:
                 propstat = ET.SubElement(response, DAV + "propstat")
                 groups[status] = ET.SubElement(propstat, DAV + "prop")
-                phrase = {200: "OK", 404: "Not Found", 503: "Service Unavailable"}[status]
+                phrase = {200: "OK", 403: "Forbidden", 404: "Not Found", 503: "Service Unavailable"}[status]
                 ET.SubElement(propstat, DAV + "status").text = f"HTTP/1.1 {status} {phrase}"
+                if status == 403:
+                    error = ET.SubElement(propstat, DAV + "error")
+                    ET.SubElement(error, "{urn:rfg}archive-policy-denied")
             element = ET.SubElement(groups[status], name)
             element.text = value
             if name == DAV + "resourcetype" and current.collection and mode != "propname":

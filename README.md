@@ -1,10 +1,10 @@
 # RemappableFileGateway
 
-RemappableFileGateway is an installable Python package with a deliberately narrow, stable core: `rfg.api.create_app`, the versioned management API, unversioned mapped resources, mapping persistence at `<data>/rfg/mapping.json`, and fixed ZIP safety limits plus Pillow-derived image protection. It does not configure a server or read environment variables. Optional server-rendered resource listings and read-only DAV discovery share `/res`; neither is a file manager.
+RemappableFileGateway is a Python package for serving local files through virtual URLs. Mount it in a FastAPI application to manage file mappings through a versioned API and serve mapped resources under `/res`. Optional directory pages and read-only WebDAV discovery let users browse those resources without adding file-management or write operations. Each application instance can configure limits on `.rfg.zip` members and archives; path and archive safety checks remain mandatory.
 
-`demo/` is a copyable standalone starter with a fixed published Wheel dependency. `demo/wheel-demo-bridge/` contains optional local Wheel tooling: one script builds from this repository, while explicit-artifact helpers also work after copying the starter. The Demo UI is not an API or integration contract.
+`demo/` is a copyable standalone starter with a fixed published Wheel dependency. `demo/wheel-demo-bridge/` contains optional local Wheel tooling: one script builds from this repository, while explicit-artifact helpers also work after copying the starter.
 
-The documented factory and API v1 contract are the supported integration surface. Hosts must not depend on `app.state`, package-private modules, Demo environment variables, or Demo UI behavior.
+The documented `rfg.api.create_app` factory and API v1 contract are the supported integration surface. Hosts must not depend on `app.state`, package-private modules, Demo environment variables, or Demo UI behavior.
 
 ## Integration Overview
 
@@ -119,7 +119,7 @@ Mounting changes the public routes to `/rfg/api/v1/*`, `/rfg/res/*`, and `/rfg/d
 
 ### Optional resource integrations
 
-Version 1.1 preserves the old factory calls and default responses:
+These optional integrations remain disabled by default:
 
 ```python
 rfg_app = create_app(
@@ -160,4 +160,63 @@ no-store. See the [companion](docs/api/contract.md) for limits and property stat
 rules. The canonical schema describes optional capabilities even when disabled
 in an instance; documentation UI support for OpenAPI 3.2 may vary by tool version.
 
-Image hashing captures Pillow's current default when `rfg.hashes` first imports; RFG does not change Pillow on import and temporarily restores its process-global setting after each locked image open. ZIP member size, total size, compression ratio, and entry-count limits are always enforced. The wheel packages the canonical `docs/api/openapi.yaml` as `rfg/openapi.yaml`; runtime `/openapi.json` and `/docs` use that schema.
+### Archive resource policy
+
+Pass a frozen `ArchiveLimits` value when creating the application. Existing calls
+without `archive_limits` keep the same numeric defaults:
+
+```python
+from rfg import ArchiveLimits
+from rfg.api import create_app
+
+rfg_app = create_app(
+    resource_root=library_root, data_directory=data_directory,
+    authorizer=HostAuthorizer(),
+    archive_limits=ArchiveLimits(
+        max_member_bytes=1024**3,           # 1 GiB uncompressed per member
+        max_total_bytes=10 * 1024**3,       # 10 GiB uncompressed per archive
+        max_entries=10_000,
+        max_compression_ratio=200,
+    ),
+)
+```
+
+Byte/count fields must be positive integers; the ratio must be a finite positive
+integer or float. Booleans are not numbers for these settings. Invalid types or
+values raise `TypeError` or `ValueError` during configuration, before the app is
+returned. `archive_limits=None` selects defaults, not an unlimited policy. The
+captured settings are independent per app; they are not HTTP parameters or mapping
+fields. Raising them cannot disable safe paths, symlink/encryption/duplicate-name
+checks, source identity validation, or ZIP read safety. Only designated `.rfg.zip`
+members are subject to these ceilings; ordinary files, including `.zip`, stay opaque.
+
+A mapped, known safe member refused by this policy returns **403** with
+`{"error":{"code":"archive_policy_denied"}}` and `Cache-Control: no-store`.
+HEAD returns the same refusal without a body. Conditional and Range headers cannot
+bypass it. Unknown, unsafe, missing, corrupt or changed mapped sources still return
+503; unmapped URLs remain 404. A refusal is only valid while the recorded container
+identity matches; requests do not rescan archives to guess why a member is absent.
+The scanner verifies that each refused member can be opened on that same container
+handle without reading its payload. This detects local-header/read-preparation
+problems, not all payload corruption; it does not decompress rejected members.
+These added member-header probes have a fixed budget of 10,000 attempts per
+archive per scan, independent of `ArchiveLimits`; failed attempts count too.
+Unverified members receive no policy refusal evidence (mapped GET/HEAD 503,
+unknown hash path 404, DAV facts unavailable), while verified refusals retain 403.
+This budget does not cap ZipFile's central-directory parsing memory or total scan
+CPU work, and does not stop later otherwise eligible members from being accepted.
+Refresh `/api/v1/meta/local` after source changes.
+
+Hash policy refusals also return 403, while existing hash computation/stale-source
+failures remain HTTP 200 terminal `failed` results. HTML collections still return
+200 and label refused files `forbidden`, without a size; DAV still returns 207,
+with 403 propstat for refused length/ETag facts and `rfg:archive-policy-denied`.
+After the recorded container changes those facts become unavailable (503 propstat),
+not policy refusals. Authorization is checked before source diagnostics.
+
+Image hashing captures Pillow's current default when `rfg.hashes` first imports;
+RFG does not change Pillow on import and temporarily restores its process-global
+setting after each locked image open. `ArchiveLimits` does not change that pixel
+protection, DAV request/listing bounds, hash concurrency, or filesystem operations.
+The wheel packages the canonical `docs/api/openapi.yaml` as `rfg/openapi.yaml`;
+runtime `/openapi.json` and `/docs` use that schema.

@@ -53,6 +53,8 @@ paths:
           allprop, propname and prop selectors are supported. Depth 0/1 only;
           missing/infinite Depth returns DAV:propfind-finite-depth. Unknown
           properties have 404 propstat, unavailable file facts 503 propstat.
+          Known archive-policy refusals have 403 propstat for source-dependent
+          facts, with urn:rfg archive-policy-denied; virtual names/types remain queryable.
           Collection size/time are not synthesized. XML body limit 65536 bytes,
           128 properties, 256 elements, 16 levels. DTD/entities forbidden.
           At most 10000 responses and an 8 MiB representation budget; overflow fails the entire request with 503
@@ -96,7 +98,9 @@ paths:
         container is not emitted. Every other file, including an ordinary `.zip`,
         is one opaque ordinary-file entry and is never inspected or expanded.
         `size_bytes` is the ordinary file size or the uncompressed `.rfg.zip`
-        member size.
+        member size. Archive resource limits are host-instance settings, not HTTP
+        parameters: defaults are 1 GiB/member, 10 GiB total uncompressed, 10000
+        entries and compression ratio 200. Policy-rejected members are omitted.
       responses:
         "200":
           description: Current safe catalog entries, ordered by logical path.
@@ -178,6 +182,9 @@ paths:
         CRC32 for a catalogued `.rfg.zip` member is reused from validated ZIP
         metadata (`code: reused`). CRC32 for every ordinary entry, including an
         ordinary `.zip`, is computed over that entry's raw bytes (`code: computed`).
+        A known safe member refused by this instance's archive policy returns 403
+        with archive_policy_denied before work is accepted. If its recorded container
+        identity is stale, it instead returns a terminal 200 source_stale failure.
       requestBody:
         required: true
         content:
@@ -198,7 +205,7 @@ paths:
                 image_too_large:
                   value: {local_path: image.png, algorithm: phash, profile: imagehash-8-v1, status: failed, value: null, code: image_too_large, detail: image exceeds the fixed pixel limit, error: {code: image_too_large, message: image exceeds the fixed pixel limit, retryable: false}}
         "400": {$ref: '#/components/responses/DetailBadRequest'}
-        "403": {$ref: '#/components/responses/Forbidden'}
+        "403": {$ref: '#/components/responses/ArchiveForbidden'}
         "404":
           description: local_path is absent from the current catalog snapshot.
           content: {application/json: {schema: {$ref: '#/components/schemas/DetailError'}}}
@@ -234,6 +241,18 @@ paths:
         is supported. Resource error bodies are deliberately not a universal API
         error envelope: some statuses have an empty body and a mapping-read failure
         has `{"error":{"code":"content_unavailable"}}`.
+        A mapped, known safe member refused by the host's archive policy returns
+        403 with archive_policy_denied and no-store before conditional or Range
+        handling. Missing, unsafe, corrupt or changed sources remain 503; no
+        policy decision is inferred from a path prefix. Ordinary files are exempt.
+        Refusal evidence requires that the safe member can be opened on the
+        scanner's verified container handle, without reading its payload. This
+        is not a full payload integrity check. Requests do not repeat that scan.
+        Each scan attempts at most 10000 member-header probes per archive,
+        independent of host-configured archive limits; failures also count.
+        Unprobed members have no refusal evidence (mapped delivery 503, unknown
+        hash path 404, DAV facts unavailable). This work budget does not bound
+        ZipFile central-directory parsing memory or total scan CPU work.
       parameters:
         - $ref: '#/components/parameters/Range'
         - $ref: '#/components/parameters/IfNoneMatch'
@@ -242,7 +261,7 @@ paths:
         "200": {$ref: '#/components/responses/ResourceFull'}
         "206": {$ref: '#/components/responses/ResourcePartial'}
         "304": {$ref: '#/components/responses/ResourceNotModified'}
-        "403": {$ref: '#/components/responses/Forbidden'}
+        "403": {$ref: '#/components/responses/ArchiveForbidden'}
         "404": {description: No mapping entry exists for this virtual path; body is empty.}
         "416": {$ref: '#/components/responses/RangeNotSatisfiable'}
         "503": {$ref: '#/components/responses/ResourceUnavailable'}
@@ -257,7 +276,7 @@ paths:
         "200": {$ref: '#/components/responses/ResourceHeadFull'}
         "206": {$ref: '#/components/responses/ResourceHeadPartial'}
         "304": {$ref: '#/components/responses/ResourceNotModified'}
-        "403": {$ref: '#/components/responses/Forbidden'}
+        "403": {$ref: '#/components/responses/ArchiveHeadForbidden'}
         "404": {description: No mapping entry exists for this virtual path; body is empty.}
         "416": {$ref: '#/components/responses/RangeNotSatisfiable'}
         "503": {$ref: '#/components/responses/ResourceUnavailable'}
@@ -410,6 +429,22 @@ components:
       required: [detail, code]
       properties: {detail: {type: string, const: hash capacity is unavailable}, code: {type: string, const: capacity_exceeded}}
   responses:
+    ArchiveForbidden:
+      description: Authorization denied, or a known safe archive member is refused by the host-instance policy. Policy errors use no-store, omit successful-file headers, and never include source paths.
+      headers: {Cache-Control: {schema: {type: string, const: no-store}}}
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - {$ref: '#/components/schemas/DetailError'}
+              - type: object
+                additionalProperties: false
+                required: [error]
+                properties: {error: {type: object, additionalProperties: false, required: [code], properties: {code: {type: string, const: archive_policy_denied}}}}
+          example: {error: {code: archive_policy_denied}}
+    ArchiveHeadForbidden:
+      description: Authorization denied or archive policy refusal; no body. Policy errors use no-store and no successful-file headers.
+      headers: {Cache-Control: {schema: {type: string, const: no-store}}}
     Forbidden:
       description: Deployment authorization denied the required scope.
       content: {application/json: {schema: {$ref: '#/components/schemas/DetailError'}, example: {detail: forbidden}}}
