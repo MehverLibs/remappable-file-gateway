@@ -1,5 +1,6 @@
 """Validate the canonical 3.2 contract, not generated FastAPI routes."""
 from pathlib import Path
+import re
 from urllib.parse import unquote
 
 import pytest
@@ -70,3 +71,17 @@ def test_canonical_contract(library_root, data_dir):
     with TestClient(create_app(library_root, data_dir)) as client:
         assert client.get("/openapi.json").json() == canonical
         assert client.get("/docs").status_code == 200
+
+
+def test_release_metadata_matches_package_version():
+    root = Path(__file__).resolve().parents[1]
+    pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
+    match = re.search(r'(?m)^version\s*=\s*"([^"]+)"\s*$', pyproject)
+    assert match is not None
+    version = match.group(1)
+    assert __version__ == version
+    assert canonical_schema()["info"]["version"] == version
+    pin = f"remappable-file-gateway=={version}"
+    assert (root / "demo/requirements.txt").read_text(encoding="utf-8").splitlines()[0] == pin
+    for filename in ("README.md", "demo/README.md"):
+        assert pin in (root / filename).read_text(encoding="utf-8")

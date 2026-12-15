@@ -166,7 +166,7 @@ jobs:
           PY
           python -m venv .release-venv
           wheel="$(realpath dist/*.whl)"
-          .release-venv/bin/python -m pip install "$wheel" -r demo/backend/requirements.txt -r demo/requirements-test.txt
+          .release-venv/bin/python -m pip install "${wheel}[dev]" -r demo/backend/requirements.txt -r demo/requirements-test.txt
           .release-venv/bin/python -m pytest -q -o pythonpath= tests demo/tests
       - uses: actions/upload-artifact@v4
         with:
