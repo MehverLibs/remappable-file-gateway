@@ -21,6 +21,7 @@ from urllib.parse import quote
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
+from ._fileio import open_source
 from .archive import ArchiveLimits, DEFAULT_ARCHIVE_LIMITS, checked_member
 from .catalog import Source, _identity
 from .sources import SourceStaleError
@@ -97,7 +98,7 @@ def _prepare_ordinary(root: Path, source: Source, start: int) -> BinaryIO:
     except (OSError, ValueError) as error:
         raise SourceStaleError("source is unavailable") from error
 
-    handle = path.open("rb")
+    handle = open_source(path)
     try:
         st = os.fstat(handle.fileno())
         if not stat.S_ISREG(st.st_mode):
@@ -139,7 +140,7 @@ def _prepare_archive(root: Path, source: Source, start: int,
         raise SourceStaleError("source is unavailable") from error
 
     # Open the archive file for fd-based identity validation.
-    archive_handle = path.open("rb")
+    archive_handle = open_source(path)
     try:
         st = os.fstat(archive_handle.fileno())
         if not stat.S_ISREG(st.st_mode):

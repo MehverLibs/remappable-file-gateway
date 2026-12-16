@@ -7,6 +7,7 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ._fileio import open_source
 from .archive import (ArchiveLimits, DEFAULT_ARCHIVE_LIMITS, archive_reason, duplicate_members,
                       eligible_member, member_reason, resolve_limits, safe_member as _safe_member)
 
@@ -80,6 +81,11 @@ def scan(root: Path, *, archive_limits: ArchiveLimits | None = None) -> CatalogS
             except OSError:
                 issues.append("unreadable local file")
                 continue
+            try:
+                relative.encode("utf-8")  # POSIX can expose undecodable names via surrogateescape.
+            except UnicodeEncodeError:
+                issues.append("unsafe local file")
+                continue
             if _safe_member(relative) is None:
                 issues.append("unsafe local file")
                 continue
@@ -91,7 +97,7 @@ def scan(root: Path, *, archive_limits: ArchiveLimits | None = None) -> CatalogS
                 identity = ArchiveIdentity(relative, st.st_size, st.st_mtime_ns, device, inode)
                 accepted: dict[str, Source] = {}
                 rejected: dict[str, ArchiveRejection] = {}
-                with path.open("rb") as handle:
+                with open_source(path) as handle:
                     def unchanged(current: os.stat_result) -> bool:
                         return (stat.S_ISREG(current.st_mode)
                                 and (current.st_size, current.st_mtime_ns, *_identity(current))
@@ -147,7 +153,7 @@ def scan(root: Path, *, archive_limits: ArchiveLimits | None = None) -> CatalogS
                     if logical not in sources or sources[logical].member is not None:
                         sources[logical] = source
                 rejections.update(rejected)
-            except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile):
+            except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile, UnicodeDecodeError):
                 issues.append("unreadable ZIP archive")
     # An ordinary file may legitimately have a name containing !/. Its available
     # source takes precedence over a logical ZIP refusal with the same key.

@@ -113,7 +113,16 @@ def test_response_capacity_is_not_truncated(browsing, monkeypatch):
     assert result.status_code == 503
     assert ET.fromstring(result.content).find("{urn:rfg}collection-limit") is not None
     assert "multistatus" not in result.text
-    assert browsing.get("/res/dir/").status_code == 503
+    page = browsing.get("/res/dir/")
+    assert page.status_code == 503 and page.text == "Collection enumeration limit exceeded"
+    assert page.headers["cache-control"] == "no-store"
+    assert page.headers["content-type"].split(";")[0] == "text/plain"
+    head = browsing.head("/res/dir/")
+    assert head.status_code == 503 and head.content == b""
+    for header in ("cache-control", "content-type", "content-length"):
+        assert head.headers[header] == page.headers[header]
+    declared = browsing.get("/openapi.json").json()["components"]["responses"]["ResourceUnavailable"]
+    assert declared["content"]["text/plain"]["schema"]["type"] == "string"
 
 
 def test_response_byte_budget_is_not_truncated(browsing, monkeypatch):
@@ -121,7 +130,10 @@ def test_response_byte_budget_is_not_truncated(browsing, monkeypatch):
     result = properties(browsing, depth="1")
     assert result.status_code == 503
     assert "collection-limit" in result.text and "multistatus" not in result.text
-    assert browsing.get("/res/dir/").status_code == 503
+    page = browsing.get("/res/dir/")
+    assert page.status_code == 503 and page.text == "Collection representation limit exceeded"
+    assert page.headers["cache-control"] == "no-store"
+    assert page.headers["content-type"].split(";")[0] == "text/plain"
 
 
 def test_html_not_index_execution_and_head(browsing):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
 import re
 import struct
 import subprocess
@@ -12,6 +13,7 @@ import zlib
 from pathlib import Path
 
 import pytest
+import rfg
 
 from conftest import small_png, write_file, write_rfg_zip
 from rfg.catalog import Source, scan
@@ -151,10 +153,8 @@ class TestSourceStaleness:
         with pytest.raises(SourceStaleError):
             compute_hash(library_root, src, "md5")
 
-    def test_changed_during_hash_detected(self, library_root: Path) -> None:
-        """If the file changes between _verify and the post-read re-check."""
-        # This is hard to trigger without mocking. We test that the changed-
-        # during-hash error class exists and is a subclass of HashError.
+    def test_changed_during_hash_is_a_hash_error(self) -> None:
+        # Actual mutation detection is exercised in test_hash_handles.py.
         assert issubclass(ChangedDuringHashError, HashError)
 
 
@@ -166,11 +166,20 @@ class TestSourceStaleness:
 class TestImageHashes:
     def test_import_and_reload_do_not_change_pillow_pixel_limit(self) -> None:
         project_root = Path(__file__).resolve().parents[1]
+        source_root = project_root / "src"
+        package_file = Path(rfg.__file__).resolve()
+        env = os.environ.copy()
+        if package_file.is_relative_to(source_root):
+            env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(source_root), env.get("PYTHONPATH"))))
         code = """
 import importlib
+from pathlib import Path
+import sys
 from PIL import Image
 Image.MAX_IMAGE_PIXELS = 123456789
 import rfg.hashes as hashes
+import rfg
+assert Path(rfg.__file__).resolve() == Path(sys.argv[1])
 assert Image.MAX_IMAGE_PIXELS == 123456789
 assert hashes.DEFAULT_IMAGE_MAX_PIXELS == 123456789
 importlib.reload(hashes)
@@ -178,9 +187,9 @@ assert Image.MAX_IMAGE_PIXELS == 123456789
 assert hashes.DEFAULT_IMAGE_MAX_PIXELS == 123456789
 """
         subprocess.run(
-            [sys.executable, "-c", code],
+            [sys.executable, "-c", code, str(package_file)],
             cwd=project_root,
-            env={"PYTHONPATH": str(project_root / "src")},
+            env=env,
             check=True,
         )
 

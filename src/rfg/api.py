@@ -33,6 +33,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import JSONResponse, Response
 from fastapi.routing import APIRoute
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 import yaml
 from . import __version__
@@ -255,8 +256,7 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
         def options(request: Request):
             return Response(status_code=204, headers={**NO_STORE, "Allow": "GET, HEAD, OPTIONS, PROPFIND"})
 
-        @app.api_route("/res/{virtual_path:path}", methods=["PROPFIND"], dependencies=[Depends(require(Scope.RESOURCE_READ))])
-        async def properties(request: Request, virtual_path: str):
+        def property_target(request: Request, virtual_path: str):
             try:
                 snapshot = app.state.catalog_snapshot
                 view = ResourceView(mapping_snapshot(), snapshot.sources, tree=True,
@@ -268,7 +268,14 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
                 return Response(status_code=404, headers=NO_STORE)
             if node.collection:
                 require(Scope.RESOURCE_LIST)(request)
-            return await propfind(request, view, node)
+            return view, node
+
+        @app.api_route("/res/{virtual_path:path}", methods=["PROPFIND"], dependencies=[Depends(require(Scope.RESOURCE_READ))])
+        async def properties(request: Request, virtual_path: str):
+            target = await run_in_threadpool(property_target, request, virtual_path)
+            if isinstance(target, Response):
+                return target
+            return await propfind(request, *target)
 
         @app.api_route("/res", methods=["PROPFIND"], dependencies=[Depends(require(Scope.RESOURCE_READ))])
         async def properties_root(request: Request):

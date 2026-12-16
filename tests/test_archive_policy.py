@@ -91,7 +91,9 @@ def test_policy_http_and_stale(library_root, data_dir, mapping_path, options):
                 assert not any(h in response.headers for h in ('etag', 'accept-ranges', 'content-range', 'content-disposition'))
                 assert response.content == b'' if method == 'HEAD' else response.json() == {'error': {'code': 'archive_policy_denied'}}
         assert client.get('/res/unmapped').status_code == 404
-        assert client.get('/res/ghost').status_code == 503
+        ghost = client.get('/res/ghost')
+        assert ghost.status_code == 503
+        assert ghost.headers.get('cache-control') == ('no-store' if options else None)
         for algorithm in ('crc32', 'sha256', 'ahash'):
             response = client.post('/api/v1/hashes', json={'local_path': 'p.rfg.zip!/a', 'algorithm': algorithm})
             assert response.status_code == 403
@@ -100,7 +102,9 @@ def test_policy_http_and_stale(library_root, data_dir, mapping_path, options):
         assert client.post('/api/v1/hashes', json={'local_path': 'p.rfg.zip!/missing', 'algorithm': 'sha256'}).status_code == 404
         path.unlink()
         for method in ('GET', 'HEAD'):
-            assert client.request(method, '/res/file', headers={'If-None-Match': '*'}).status_code == 503
+            stale = client.request(method, '/res/file', headers={'If-None-Match': '*'})
+            assert stale.status_code == 503
+            assert stale.headers.get('cache-control') == ('no-store' if options else None)
         failed = client.post('/api/v1/hashes', json={'local_path': 'p.rfg.zip!/a', 'algorithm': 'crc32'})
         assert failed.status_code == 200
         assert failed.json()['status'] == 'failed'

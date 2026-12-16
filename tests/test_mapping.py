@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -231,18 +232,19 @@ class TestMappingPersistence:
         assert path.exists()
         assert saved["entries"][0]["virtual_path"] == "v/a.txt"
 
-    def test_atomic_tmpfile_cleaned_on_error(self, tmp_path: Path) -> None:
+    def test_atomic_tmpfile_cleaned_on_error(self, tmp_path: Path, monkeypatch) -> None:
         """If the save fails partway through, the temp file is removed."""
         path = tmp_path / "mapping.json"
-        # Make the directory read-only to force a write failure.
-        path.parent.mkdir(parents=True, exist_ok=True)
-        save(path, {"entries": []})  # first save works
-        # Now make the dir temporarily unwritable — but only for the *temp* file creation.
-        # Since mkstemp needs a writable dir, we can't easily simulate this without
-        # fragile permission manipulation. Instead we verify that normal save creates
-        # exactly one .json file in the parent (no leftover .tmp files).
-        entries_before = set(p.name for p in path.parent.iterdir() if p.name.endswith(".json"))
-        save(path, {"entries": [mapping_entry("v/b.txt", "b.txt")]})
-        # Only the mapping file itself exists (not .tmp leftovers).
-        tmp_files = [p for p in path.parent.iterdir() if p.name.endswith(".tmp")]
-        assert not tmp_files, f"Temporary files left behind: {tmp_files}"
+        save(path, {"entries": []})
+        before = path.read_bytes()
+
+        def fail_replace(temporary, target):
+            assert target == path and Path(temporary).parent == path.parent
+            assert Path(temporary).read_bytes() != before
+            raise OSError("replace failed")
+
+        monkeypatch.setattr(os, "replace", fail_replace)
+        with pytest.raises(OSError, match="replace failed"):
+            save(path, {"entries": [mapping_entry("v/b.txt", "b.txt")]})
+        assert path.read_bytes() == before
+        assert list(path.parent.iterdir()) == [path]

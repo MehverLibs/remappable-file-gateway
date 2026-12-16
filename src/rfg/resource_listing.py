@@ -8,7 +8,8 @@ from xml.etree import ElementTree as ET
 from defusedxml.ElementTree import DefusedXMLParser
 from defusedxml.common import DefusedXmlException
 from fastapi import HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import PlainTextResponse, Response
+from starlette.concurrency import run_in_threadpool
 
 from .content import _etag
 from .resource_tree import Node, ResourceView, href
@@ -46,7 +47,7 @@ def dav_error(status: int, name: str, *, namespace: str = "DAV:") -> Response:
 def listing(request: Request, view: ResourceView, node: Node) -> Response:
     children = view.children.get(node.path, [])
     if len(children) > MAX_RESPONSES:
-        return Response("Collection enumeration limit exceeded", status_code=503, headers=NO_STORE)
+        return listing_limit(request, "Collection enumeration limit exceeded")
     rows = []
     budget = 0
     if node.path:
@@ -60,16 +61,23 @@ def listing(request: Request, view: ResourceView, node: Node) -> Response:
         rows.append(f'<li><a href="{html.escape(href(request, child), quote=True)}">{label}</a> {size}</li>')
         budget += len(rows[-1].encode("utf-8"))
         if budget > MAX_RESPONSE_BYTES:
-            return Response("Collection representation limit exceeded", status_code=503, headers=NO_STORE)
+            return listing_limit(request, "Collection representation limit exceeded")
     title = "Index of /" + html.escape(node.path)
     body = f'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title></head><body><h1>{title}</h1><ul>{"".join(rows)}</ul></body></html>'
     encoded = body.encode("utf-8")
     if len(encoded) > MAX_RESPONSE_BYTES:
-        return Response("Collection representation limit exceeded", status_code=503, headers=NO_STORE)
+        return listing_limit(request, "Collection representation limit exceeded")
     headers = {**NO_STORE, "X-Content-Type-Options": "nosniff",
                "Content-Security-Policy": "default-src 'none'; base-uri 'none'; frame-ancestors 'none'"}
     return Response(encoded if request.method != "HEAD" else b"", media_type="text/html", headers={
         **headers, "Content-Length": str(len(encoded))})
+
+
+def listing_limit(request: Request, message: str) -> Response:
+    response = PlainTextResponse(message, status_code=503, headers=NO_STORE)
+    if request.method == "HEAD":
+        response.body = b""
+    return response
 
 
 class BoundedTreeBuilder(ET.TreeBuilder):
@@ -151,6 +159,11 @@ async def propfind(request: Request, view: ResourceView, node: Node) -> Response
     if len(children) + 1 > MAX_RESPONSES:
         return dav_error(503, "collection-limit", namespace="urn:rfg")
     mode, requested = await selector(request)
+    return await run_in_threadpool(_render_properties, request, view, node, children, mode, requested)
+
+
+def _render_properties(request: Request, view: ResourceView, node: Node,
+                       children: list[Node], mode: str, requested: list[str]) -> Response:
     result = ET.Element(DAV + "multistatus")
     budget = 128  # Declaration and multistatus wrapper allowance.
     for current in [node, *children]:

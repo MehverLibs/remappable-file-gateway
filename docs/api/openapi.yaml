@@ -313,7 +313,7 @@ components:
       description: Exact-only by default. enhanced_http enables weak/list/wildcard comparison before Range.
   headers:
     ResourceCache:
-      description: Default files use exactly no-cache. Explicit policy may use no-store or public TTL. Collections, DAV and new failures use no-store.
+      description: Default files use exactly no-cache. Explicit policy may use no-store or public TTL. Collections, DAV and archive policy refusals use no-store. Other resource failures retain legacy cache headers unless resource integration or HTTP options enable no-store on failures.
       schema: {type: string, pattern: '^(no-cache|no-store|public, max-age=[0-9]+)$'}
     ResourceDisposition:
       description: Only force_download adds attachment with safe filename and RFC 8187 filename* based on the virtual basename.
@@ -487,8 +487,11 @@ components:
       description: Range syntax is invalid, multiple, or unsatisfiable; body is empty.
       headers: {Content-Range: {$ref: '#/components/headers/ContentRange'}}
     ResourceUnavailable:
-      description: An invalid mapping returns the documented JSON body. A source absent from the snapshot or a source preparation failure returns an empty 503 body.
+      description: An invalid mapping returns JSON. An autoindex enumeration or representation limit returns plain text and no-store. An absent source or source preparation failure returns an empty 503. HEAD has no response body.
       content:
+        text/plain:
+          schema: {type: string}
+          example: Collection enumeration limit exceeded
         application/json:
           schema:
             type: object

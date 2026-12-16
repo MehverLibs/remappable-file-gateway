@@ -9,9 +9,10 @@ import tempfile
 import threading
 import zlib
 import zipfile
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
+from ._fileio import open_source
 from .archive import ArchiveLimits, DEFAULT_ARCHIVE_LIMITS, checked_member
 from .catalog import Source, _identity
 from .sources import ChangedDuringHashError, HashError, SourceStaleError
@@ -156,20 +157,23 @@ def _verify(root: Path, source: Source) -> Path:
         st = path.stat()
     except (OSError, ValueError) as error:
         raise SourceStaleError("source is unavailable") from error
-    device, inode = _identity(st)
-    expected_size = source.physical_size if source.member else source.size
-    if (st.st_size, st.st_mtime_ns, device, inode) != (expected_size, source.mtime_ns, source.device, source.inode):
-        raise SourceStaleError("source changed since scan")
+    _verify_stat(st, source)
     return path
 
 
-def _verify_archive_handle(handle, source: Source) -> None:
-    st = os.fstat(handle.fileno())
+def _verify_stat(st: os.stat_result, source: Source) -> None:
     if not stat.S_ISREG(st.st_mode):
         raise SourceStaleError("source is unavailable")
+    expected_size = source.physical_size if source.member is not None else source.size
     if (st.st_size, st.st_mtime_ns, *_identity(st)) != (
-            source.physical_size, source.mtime_ns, source.device, source.inode):
+            expected_size, source.mtime_ns, source.device, source.inode):
         raise SourceStaleError("source changed since scan")
+
+
+def _verify_handle(handle, source: Source) -> os.stat_result:
+    st = os.fstat(handle.fileno())
+    _verify_stat(st, source)
+    return st
 
 
 @contextmanager
@@ -177,8 +181,8 @@ def _verified_archive(root: Path, source: Source, archive_limits: ArchiveLimits)
     """Keep metadata validation and consumption on one fstat-verified handle."""
     path = _verify(root, source)
     try:
-        with path.open("rb") as handle:
-            _verify_archive_handle(handle, source)
+        with open_source(path) as handle:
+            _verify_handle(handle, source)
             # Detect replacement between the initial path check and open, even
             # when the descriptor still refers to the original container.
             _verify(root, source)
@@ -186,13 +190,38 @@ def _verified_archive(root: Path, source: Source, archive_limits: ArchiveLimits)
                 info = checked_member(archive, source, archive_limits)
                 yield archive, info
                 try:
-                    _verify_archive_handle(handle, source)
+                    _verify_handle(handle, source)
                     _verify(root, source)
                 except (SourceStaleError, OSError) as error:
                     raise ChangedDuringHashError("source changed during hash") from error
     except (OSError, zipfile.BadZipFile, KeyError, ValueError,
             RuntimeError, NotImplementedError, EOFError) as error:
         raise SourceStaleError("archive member is unavailable") from error
+
+
+@contextmanager
+def _verified_file(root: Path, source: Source):
+    path = _verify(root, source)
+    try:
+        handle = open_source(path)
+    except OSError as error:
+        raise SourceStaleError("source is unavailable") from error
+    with handle:
+        try:
+            before = _verify_handle(handle, source)
+            _verify(root, source)
+        except OSError as error:
+            raise SourceStaleError("source is unavailable") from error
+        yield handle
+        try:
+            _verify(root, source)
+            after = _verify_handle(handle, source)
+        except (SourceStaleError, OSError) as error:
+            raise ChangedDuringHashError("source changed during hash") from error
+        # On filesystems that track status changes in ctime, this also detects
+        # changes such as a rename away and back with the original mtime intact.
+        if before.st_ctime_ns != after.st_ctime_ns:
+            raise ChangedDuringHashError("source changed during hash")
 
 
 def _chunks(root: Path, source: Source, archive_limits: ArchiveLimits = DEFAULT_ARCHIVE_LIMITS):
@@ -202,14 +231,9 @@ def _chunks(root: Path, source: Source, archive_limits: ArchiveLimits = DEFAULT_
                 while chunk := member.read(1024 * 1024):
                     yield chunk
         return
-    path = _verify(root, source)
-    with path.open("rb") as input_file:
+    with _verified_file(root, source) as input_file:
         while chunk := input_file.read(1024 * 1024):
             yield chunk
-    try:
-        _verify(root, source)
-    except SourceStaleError as error:
-        raise ChangedDuringHashError("source changed during hash") from error
 
 
 def compute_hash(root: Path, source: Source, algorithm: str,
@@ -222,12 +246,14 @@ def compute_hash(root: Path, source: Source, algorithm: str,
     if algorithm in {"crc32", "md5", "sha256"}:
         if algorithm == "crc32":
             value = 0
-            for chunk in _chunks(root, source, archive_limits):
-                value = zlib.crc32(chunk, value)
+            with closing(_chunks(root, source, archive_limits)) as chunks:
+                for chunk in chunks:
+                    value = zlib.crc32(chunk, value)
             return f"{value & 0xffffffff:08x}", "computed"
         digest = hashlib.new(algorithm)
-        for chunk in _chunks(root, source, archive_limits):
-            digest.update(chunk)
+        with closing(_chunks(root, source, archive_limits)) as chunks:
+            for chunk in chunks:
+                digest.update(chunk)
         return digest.hexdigest(), "computed"
     # Always stream through a spool.  Unlike a bytearray this has no payload
     # cap and rolls over to an unnamed disk file after the performance split.
@@ -237,9 +263,10 @@ def compute_hash(root: Path, source: Source, algorithm: str,
         functions = {"ahash": imagehash.average_hash, "dhash": imagehash.dhash, "phash": imagehash.phash}
         with tempfile.SpooledTemporaryFile(max_size=IN_MEMORY_IMAGE_BYTES, mode="w+b") as payload:
             size = 0
-            for chunk in _chunks(root, source, archive_limits):
-                _spool_io(lambda: payload.write(chunk))
-                size += len(chunk)
+            with closing(_chunks(root, source, archive_limits)) as chunks:
+                for chunk in chunks:
+                    _spool_io(lambda: payload.write(chunk))
+                    size += len(chunk)
             _spool_io(lambda: payload.seek(0))
             # Container payload is authoritative: this accepts a real PNG with
             # an unknown extension and rejects text merely named .png.

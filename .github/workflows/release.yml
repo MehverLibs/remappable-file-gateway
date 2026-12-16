@@ -103,7 +103,7 @@ jobs:
         run: .venv\Scripts\python.exe -m pip install -r requirements-test.txt && .venv\Scripts\python.exe -m pytest -q -o pythonpath= tests
   build-distribution:
     needs: [core, example-backend, frontend, docker, windows]
-    if: github.event_name == 'release' && github.event.action == 'published'
+    if: github.event_name == 'release' && github.event.action == 'published' && github.event.release.prerelease == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -120,6 +120,7 @@ jobs:
         run: |
           set -euo pipefail
           python - <<'PY'
+          import ast
           import os
           from pathlib import Path
           import tomllib
@@ -138,11 +139,18 @@ jobs:
               assert expected in Path(filename).read_text(encoding="utf-8"), (
                   f"{filename} must reference release version {version}"
               )
-          version_namespace: dict[str, str] = {}
-          exec(Path("src/rfg/__init__.py").read_text(encoding="utf-8"), version_namespace)
-          assert version_namespace["__version__"] == version, (
-              "src/rfg/__init__.py __version__ must match pyproject.toml"
-          )
+          init_path = Path("src/rfg/__init__.py")
+          assignments = [
+              node.value
+              for node in ast.parse(init_path.read_text(encoding="utf-8"), filename=str(init_path)).body
+              if isinstance(node, ast.Assign)
+              and any(isinstance(target, ast.Name) and target.id == "__version__" for target in node.targets)
+          ]
+          assert (
+              len(assignments) == 1
+              and isinstance(assignments[0], ast.Constant)
+              and assignments[0].value == version
+          ), "src/rfg/__init__.py __version__ must match pyproject.toml"
           tag = os.environ["RELEASE_TAG"]
           assert tag == f"v{version}", (
               f"Release tag {tag!r} must exactly match v{version}"
@@ -174,7 +182,7 @@ jobs:
           path: dist/*.whl
   attach-release-wheel:
     needs: build-distribution
-    if: github.event_name == 'release' && github.event.action == 'published'
+    if: github.event_name == 'release' && github.event.action == 'published' && github.event.release.prerelease == false
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -191,7 +199,7 @@ jobs:
         run: gh release upload "$RELEASE_TAG" dist/*.whl --clobber
   publish-to-pypi:
     needs: attach-release-wheel
-    if: github.event_name == 'release' && github.event.action == 'published'
+    if: github.event_name == 'release' && github.event.action == 'published' && github.event.release.prerelease == false
     runs-on: ubuntu-latest
     environment:
       name: pypi

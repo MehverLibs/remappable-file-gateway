@@ -1,1 +1,2 @@
 wheel-example-bridge/*.bat text eol=crlf
+*.sh text eol=lf

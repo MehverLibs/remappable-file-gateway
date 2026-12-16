@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -10,11 +11,20 @@ from typing import Any
 HASH_FIELDS = ("crc32", "md5", "sha256", "ahash", "dhash", "phash")
 ENTRY_FIELDS = {"virtual_path", "local_path", "size_bytes", *HASH_FIELDS}
 
+
+def _require_utf8(value: str, field: str) -> None:
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ValueError(f"{field} must be valid UTF-8 text") from error
+
+
 def safe_path(value: Any, field: str = "path") -> str:
     if not isinstance(value, str) or not value or "\x00" in value or "\\" in value or value.startswith("/"):
         raise ValueError(f"{field} must be a non-empty safe POSIX relative path")
     if any(part in {"", ".", ".."} for part in value.split("/")):
         raise ValueError(f"{field} contains an unsafe path segment")
+    _require_utf8(value, field)
     return value
 
 def validate_document(raw: Any) -> dict[str, Any]:
@@ -42,16 +52,25 @@ def validate_document(raw: Any) -> dict[str, Any]:
                 if value is not None:
                     if not isinstance(value, str) or not value:
                         raise ValueError(f"{name} must be a non-empty string or null")
+                    _require_utf8(value, name)
                     out[name] = value
         entries.append(out)
     return {"entries": entries}
 
 def load(path: Path) -> dict[str, Any]:
-    _validate_mapping_path(path)
-    if not path.exists(): return {"entries": []}
     try:
-        return validate_document(json.loads(path.read_text(encoding="utf-8")))
-    except (OSError, json.JSONDecodeError, RecursionError, ValueError) as error:
+        _validate_mapping_path(path)
+        try:
+            payload = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return {"entries": []}
+        except UnicodeDecodeError as error:
+            raise ValueError("mapping file is invalid") from error
+    except OSError as error:
+        raise ValueError("mapping file is invalid") from error
+    try:
+        return validate_document(json.loads(payload))
+    except (RecursionError, ValueError) as error:
         raise ValueError("mapping file is invalid") from error
 
 def save(path: Path, raw: Any) -> dict[str, Any]:
@@ -85,5 +104,10 @@ def save(path: Path, raw: Any) -> dict[str, Any]:
 
 
 def _validate_mapping_path(path: Path) -> None:
-    if path.is_symlink() or path.parent.is_symlink():
-        raise ValueError("mapping file must not be a symlink")
+    for candidate in (path.parent, path):
+        try:
+            mode = candidate.lstat().st_mode
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(mode):
+            raise ValueError("mapping file must not be a symlink")

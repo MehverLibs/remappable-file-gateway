@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 from fastapi import Request
 
-from .catalog import ArchiveRejection, Source
+from .catalog import ArchiveIdentity, ArchiveRejection, Source
 from .sources import SourceStaleError, verify_rejection
 
 
@@ -46,7 +46,7 @@ class ResourceView:
                  rejections: dict[str, ArchiveRejection] | None = None, root: Path | None = None):
         self.document, self.sources, self.tree = document, sources, tree
         self.rejections, self.root = rejections or {}, root
-        self._policy_status: dict[str, bool] = {}
+        self._policy_status: dict[ArchiveIdentity, bool] = {}
         self.nodes: dict[str, Node] = {}
         self.children: dict[str, list[Node]] = {}
         if not tree:
@@ -87,13 +87,14 @@ class ResourceView:
         """Called only after the route's read/list authorization has succeeded."""
         if node.rejection is None or self.root is None:
             return False
-        if node.path not in self._policy_status:
+        identity = node.rejection.identity
+        if identity not in self._policy_status:
             try:
                 verify_rejection(self.root, node.rejection)
-                self._policy_status[node.path] = True
+                self._policy_status[identity] = True
             except SourceStaleError:
-                self._policy_status[node.path] = False
-        return self._policy_status[node.path]
+                self._policy_status[identity] = False
+        return self._policy_status[identity]
 
 
 def href(request: Request, node: Node) -> str:

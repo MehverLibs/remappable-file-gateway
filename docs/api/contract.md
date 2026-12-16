@@ -11,8 +11,12 @@ policy is exactly `no-cache`, `no-store`, or `public`; TTL is an integer (not a
 boolean) from 0 through 31536000, used only by explicit public policy as
 `public, max-age=N`. Public caching is an explicit deployment decision: do not
 use it for private or user-specific content. No arbitrary header strings are
-accepted. Cache policy applies to successful file delivery and related 304;
-new directory, DAV and failure responses use no-store. force_download sets a
+accepted. Cache policy applies to successful file delivery and related 304.
+Collection responses and DAV discovery use `no-store`. Resource failures use
+`no-store` when a tree integration, enhanced HTTP, forced download, or a
+non-default cache policy is enabled. Archive policy refusals always use
+`no-store`; configuring only archive limits does not change legacy cache
+headers for other failures. `force_download` sets a
 safe Content-Disposition using only the virtual basename. Settings are per app,
 independent and apply equally to ordinary files and ZIP members.
 
@@ -182,12 +186,14 @@ response is instead the existing HTTP 200 terminal `failed` result with
 `source_stale` and `retryable: true`. Existing source_stale/changed_during_hash
 computation failures are not converted to HTTP 503. Unknown paths remain 404.
 CRC metadata reuse, byte hashes and image hashing all use the same instance policy.
-For ZIP sources, metadata validation and hashing use one container handle checked
-with fstat, not a subsequent filename reopen. CRC reuse reads only validated
-metadata, not member payloads. A mismatch detected before processing is
-source_stale; a change detected after processing is changed_during_hash. Both
-remain HTTP 200 terminal failures, with handles closed on failure or when the
-consumer closes the streaming generator.
+Hashing uses a single open handle checked with `fstat` before and after reading,
+with checks that the path still matches the catalog. For ZIP sources, metadata
+validation and member reads share that container handle; CRC reuse reads only
+validated metadata, not member payloads. A mismatch detected before processing
+is `source_stale`; a change detected after processing is `changed_during_hash`.
+Both remain HTTP 200 terminal failures, with handles closed on failure or when
+the consumer closes the streaming generator. These checks cannot guarantee
+detection of transient changes that leave both path and handle checks unchanged.
 
 Image hashing captures Pillow's current default when `rfg.hashes` first imports. RFG does not mutate Pillow on import, temporarily restores its process-global setting after each locked open, and provides no HTTP or factory parameter to override this limit. Images over it return the terminal, non-retryable `image_too_large` failure code.
 

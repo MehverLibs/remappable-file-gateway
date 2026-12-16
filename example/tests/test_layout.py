@@ -39,7 +39,17 @@ def test_default_container_uses_only_starter_and_pypi() -> None:
     assert requirement.startswith("remappable-file-gateway==")
 
 
-def test_bridge_is_context_local_and_scripts_are_windows_safe() -> None:
+def test_example_shell_scripts_use_lf() -> None:
+    attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8")
+    assert "*.sh text eol=lf" in attributes.splitlines()
+    scripts = [*ROOT.glob("*.sh"), *(ROOT / "wheel-example-bridge").glob("*.sh")]
+    assert scripts
+    for script in scripts:
+        content = script.read_bytes()
+        assert content.startswith(b"#!") and b"\r" not in content
+
+
+def test_bridge_is_context_local_and_batch_scripts_keep_checkout_conventions() -> None:
     dockerfile = (ROOT / "wheel-example-bridge/Dockerfile").read_text(encoding="utf-8")
     assert "COPY .wheel-staging/ /tmp/wheels/" in dockerfile
     assert "COPY ../" not in dockerfile and "pyproject" not in dockerfile and "docs/" not in dockerfile

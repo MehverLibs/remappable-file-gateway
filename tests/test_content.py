@@ -247,11 +247,8 @@ class TestContentPreparation:
             resp = client.get("/res/dl/data.txt")
             assert resp.status_code == 503
 
-    def test_generator_closes_handles_on_disconnect(self, library_root: Path, data_dir: Path, mapping_path: Path) -> None:
-        """StreamingResponse generator closes handles via finally even on early exit.
-
-        We verify that normal delivery succeeds (generator properly closes handles).
-        """
+    def test_stream_delivers_complete_body(self, library_root: Path, data_dir: Path, mapping_path: Path) -> None:
+        """Normal delivery; ASGI interruptions are covered by test_response_lifecycle.py."""
         write_file(library_root, "doc.txt", b"stream test")
         save_mapping(mapping_path, mapping_doc(mapping_entry("public/doc.txt", "doc.txt")))
         with _app(library_root, data_dir) as client:

@@ -11,7 +11,7 @@ from conftest import mapping_doc, mapping_entry, save_mapping, small_png, write_
 from rfg import ArchiveLimits
 from rfg.api import create_app
 from rfg.catalog import scan
-from rfg import hashes
+from rfg import hashes, sources
 from rfg.sources import ChangedDuringHashError, SourceStaleError, verify_rejection
 
 
@@ -188,7 +188,7 @@ def test_refusal_open_path_replacement_never_remains_403(library_root, data_dir,
         replacement = write_rfg_zip(library_root, 'replacement.tmp', {'a': b'abc'})
         with zipfile.ZipFile(replacement, 'a') as archive:
             archive.comment = b'replacement'
-        original_open, original_stat = Path.open, Path.stat
+        original_open, original_stat = sources.open_source, Path.stat
         swapped = False
         handles = []
         def swap_after_open(candidate, *args, **kwargs):
@@ -204,7 +204,7 @@ def test_refusal_open_path_replacement_never_remains_403(library_root, data_dir,
             if candidate == path and swapped:
                 return original_stat(replacement, *args, **kwargs)
             return original_stat(candidate, *args, **kwargs)
-        monkeypatch.setattr(Path, 'open', swap_after_open)
+        monkeypatch.setattr(sources, 'open_source', swap_after_open)
         monkeypatch.setattr(Path, 'stat', swapped_stat)
         if entrypoint == 'hash':
             response = client.post('/api/v1/hashes', json={'local_path': 'p.rfg.zip!/a', 'algorithm': 'crc32'})
@@ -222,7 +222,7 @@ def test_refusal_open_path_replacement_never_remains_403(library_root, data_dir,
 def test_refusal_post_open_symlink_is_unverified(library_root, monkeypatch):
     path = write_rfg_zip(library_root, 'p.rfg.zip', {'a': b'abc'})
     rejection = scan(library_root, archive_limits=ArchiveLimits(max_member_bytes=1)).rejections['p.rfg.zip!/a']
-    original_open, original_is_symlink = Path.open, Path.is_symlink
+    original_open, original_is_symlink = sources.open_source, Path.is_symlink
     handles = []
     def symlink_after_open(candidate, *args, **kwargs):
         handle = original_open(candidate, *args, **kwargs)
@@ -233,7 +233,7 @@ def test_refusal_post_open_symlink_is_unverified(library_root, monkeypatch):
         if candidate == path and handles:
             return True
         return original_is_symlink(candidate)
-    monkeypatch.setattr(Path, 'open', symlink_after_open)
+    monkeypatch.setattr(sources, 'open_source', symlink_after_open)
     monkeypatch.setattr(Path, 'is_symlink', became_symlink)
     with pytest.raises(SourceStaleError):
         verify_rejection(library_root, rejection)

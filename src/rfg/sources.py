@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import stat
 
+from ._fileio import open_source
 from .catalog import ArchiveRejection, _identity
 
 
@@ -28,7 +29,7 @@ def verify_rejection(root: Path, rejection: ArchiveRejection) -> None:
         if path.is_symlink() or not path.is_file():
             raise SourceStaleError("source is unavailable")
         path.resolve(strict=True).relative_to(root.resolve(strict=True))
-        with path.open("rb") as handle:
+        with open_source(path) as handle:
             st = os.fstat(handle.fileno())
             if not stat.S_ISREG(st.st_mode):
                 raise SourceStaleError("source is unavailable")
