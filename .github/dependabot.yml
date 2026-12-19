@@ -1,0 +1,58 @@
+version: 2
+
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    commit-message:
+      prefix: "build(deps)"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: "pip"
+    directory: "/example"
+    commit-message:
+      prefix: "build(deps)"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: "pip"
+    directory: "/example/backend"
+    commit-message:
+      prefix: "build(deps)"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: "npm"
+    directory: "/example/frontend"
+    commit-message:
+      prefix: "build(deps)"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: "docker"
+    directory: "/example"
+    commit-message:
+      prefix: "build(deps)"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: "docker"
+    directory: "/example/wheel-example-bridge"
+    commit-message:
+      prefix: "build(deps)"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    commit-message:
+      prefix: "ci(deps)"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 0
