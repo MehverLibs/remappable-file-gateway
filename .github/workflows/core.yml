@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Verify version numbers
+        run: python .github/scripts/UpdateVersionNumber.py --check
       - name: Build wheel
         run: |
           python -m pip install --upgrade pip build

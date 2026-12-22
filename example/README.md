@@ -1,6 +1,6 @@
 # RFG example
 
-Copy this directory's contents into a new project root. It is a standalone host and frontend starter that installs `remappable-file-gateway==1.1.0` from PyPI. The Wheel supplies the API; this project owns server startup and UI hosting. The default local and Docker paths require that pinned version to be published. To test the current repository source instead, use `wheel-example-bridge/` to build and install a local Wheel; the starter does not automatically follow the latest package version.
+Copy this directory's contents into a new project root. It is a standalone host and frontend starter that installs `remappable-file-gateway==1.1.1` from PyPI. The Wheel supplies the API; this project owns server startup and UI hosting. The default local and Docker paths require that pinned version to be published. To test the current repository source instead, use `wheel-example-bridge/` to build and install a local Wheel; the starter does not automatically follow the latest package version.
 
 ## Local setup
 

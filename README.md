@@ -55,7 +55,7 @@ python -m pip install dist/remappable_file_gateway-*.whl
 A downstream application can lock the package to an exact version in its own dependency file, for example:
 
 ```text
-remappable-file-gateway==1.1.0
+remappable-file-gateway==1.1.1
 ```
 
 This repository can be configured for public PyPI publishing when its release process is ready; it does not imply that every fork or deployment is published there.

@@ -69,7 +69,7 @@ def test_canonical_contract(library_root, data_dir):
     canonical = yaml.safe_load((Path(__file__).resolve().parents[1] / "docs/api/openapi.yaml").read_text())
     OpenAPIV32SpecValidator(canonical).validate()
     assert canonical["openapi"] == "3.2.0"
-    assert canonical["info"]["version"] == __version__ == "1.1.0"
+    assert canonical["info"]["version"] == __version__ == "1.1.1"
     assert "207" in canonical["paths"]["/res/{virtual_path}"]["additionalOperations"]["PROPFIND"]["responses"]
     with TestClient(create_app(library_root, data_dir)) as client:
         assert client.get("/openapi.json").json() == canonical
