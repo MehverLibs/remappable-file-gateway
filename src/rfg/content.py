@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 """Mapped resource delivery without buffering ordinary files in memory.
 
 Source files and ZIP members are opened *before* response headers are built so

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+// SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 /**
  * Mapping-document draft helpers. The mapping document is frontend-owned;
  * the backend validates shape/path safety, enforces the virtual_path ↔

@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 # Build the starter against an explicit Wheel without reading a parent project.
 set -eu
 

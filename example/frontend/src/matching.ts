@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+// SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 /**
  * Frontend-owned re-matching aid. The backend exposes NO matching endpoint:
  * candidates are local files whose recorded mapping entry lost its local

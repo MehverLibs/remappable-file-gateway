@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+// SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 /**
  * API connectivity status via `GET /api/v1/health`. Checks on mount, on a
  * slow interval, and on demand (clicking the status pill). Background polls

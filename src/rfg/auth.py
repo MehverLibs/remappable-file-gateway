@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 """Injectable authorization seam. The production default intentionally permits all."""
 from __future__ import annotations
 from typing import Final, Protocol

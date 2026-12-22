@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 """Stable RFG API contract.
  
 Public routes are /api/v1/health, /api/v1/meta/local, /api/v1/meta/map,

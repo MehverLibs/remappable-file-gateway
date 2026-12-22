@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 """Validate the canonical 3.2 contract, not generated FastAPI routes."""
 from pathlib import Path
 import re

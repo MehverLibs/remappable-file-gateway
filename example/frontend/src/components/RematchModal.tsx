@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+// SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 /**
  * Automatic re-matching: a boolean expression builder (AND / OR / NOT over
  * 文件大小, CRC32, MD5, SHA256, aHash, dHash, pHash) evaluated

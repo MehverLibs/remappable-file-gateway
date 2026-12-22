@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 """Refusal-header probes have a fixed per-archive work budget."""
 import zipfile
 

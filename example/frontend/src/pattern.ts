@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+// SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 /**
  * Batch-mapping path patterns: a `<文件名>.<扩展名>` template rendered per
  * selected local file into a new virtual path. Tokens may be mixed with

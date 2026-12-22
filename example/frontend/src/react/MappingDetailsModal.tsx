@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+// SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 /**
  * A deliberate, always-invoked review surface for a mapping entry. Table
  * inputs remain compact editors; this dialog exposes the complete persisted

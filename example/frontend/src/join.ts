@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+// SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 /**
  * The full-outer-join workspace rows: one row per pairing between the
  * current local catalog (from `GET /api/v1/meta/local`) and the mapping

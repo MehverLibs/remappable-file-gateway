@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 name: Release Verification And PyPI Publishing
 
 on:
@@ -33,6 +36,7 @@ jobs:
               names = set(wheel.namelist())
           assert "rfg/openapi.yaml" in names
           assert any(name.endswith(".dist-info/licenses/LICENSE") for name in names)
+          assert any(name.endswith(".dist-info/licenses/LICENSE-MITNC") for name in names)
           assert not [name for name in names if name.startswith(("example/", "tests/", "data/"))]
           PY
           python -m venv .ci-venv
@@ -167,6 +171,7 @@ jobs:
               names = set(wheel.namelist())
           assert "rfg/openapi.yaml" in names
           assert any(name.endswith(".dist-info/licenses/LICENSE") for name in names)
+          assert any(name.endswith(".dist-info/licenses/LICENSE-MITNC") for name in names)
           assert not [
               name for name in names
               if name.startswith(("example/", "tests/", "data/"))

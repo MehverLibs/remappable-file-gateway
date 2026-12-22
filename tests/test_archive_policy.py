@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 """Instance archive policy, exact refusal evidence, and public error boundaries."""
 from dataclasses import FrozenInstanceError
 import os

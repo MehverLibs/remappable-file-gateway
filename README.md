@@ -1,5 +1,8 @@
 # RemappableFileGateway
 
+<a href='https://opensource.org/license/bsd-3-clause'><img src="https://img.shields.io/badge/License-BSD--3--Clause-blue.svg" alt=""/></a>
+<a href='https://github.com/the-shop/mitnc'><img src="https://img.shields.io/badge/License-MITNC--1.0-red.svg" alt=""/></a>
+
 RemappableFileGateway is a Python package for serving local files through virtual URLs. Mount it in a FastAPI application to manage file mappings through a versioned API and serve mapped resources under `/res`. Optional directory pages and read-only WebDAV discovery let users browse those resources without adding file-management or write operations. Each application instance can configure limits on `.rfg.zip` members and archives; path and archive safety checks remain mandatory.
 
 `example/` is a copyable standalone starter with a fixed published Wheel dependency. `example/wheel-example-bridge/` contains optional local Wheel tooling: one script builds from this repository, while explicit-artifact helpers also work after copying the starter.
@@ -220,3 +223,11 @@ setting after each locked image open. `ArchiveLimits` does not change that pixel
 protection, DAV request/listing bounds, hash concurrency, or filesystem operations.
 The wheel packages the canonical `docs/api/openapi.yaml` as `rfg/openapi.yaml`;
 runtime `/openapi.json` and `/docs` use that schema.
+
+## License
+
+This project is released under both **`BSD 3-Clause License`** and **`MIT + NO CLAUDE License (MITNC-1.0)`**, which apply concurrently. Code may be reused with proper attribution and in compliance with both licenses.
+
+Copyright (c) 2026 Mehver (https://github.com/Mehver). All rights reserved.
+
+See [LICENSE](LICENSE) and [LICENSE-MITNC](LICENSE-MITNC) for the full license texts.

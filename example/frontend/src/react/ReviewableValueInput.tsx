@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+// SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 /**
  * An editable table value with a keyboard-accessible full-value preview.
  * Table cells may deliberately stay compact; the preview prevents clipping

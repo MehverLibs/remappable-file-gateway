@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+// SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 /**
  * Pure display helpers for logical paths and byte sizes. A logical path is
  * the flat, folder-expanded location of a local file; members of a

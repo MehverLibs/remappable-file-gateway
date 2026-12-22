@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 """Safe, ephemeral scanning of ordinary files and `.rfg.zip` leaves."""
 from __future__ import annotations
 

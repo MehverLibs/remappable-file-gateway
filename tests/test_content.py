@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 """/res endpoint: GET, HEAD, Range, ETag/304, error codes."""
 
 from __future__ import annotations

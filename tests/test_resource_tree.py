@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
 """Tree-mode validation must not tighten the default mapping format."""
 import pytest
 from fastapi.testclient import TestClient
