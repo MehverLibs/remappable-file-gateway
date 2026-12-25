@@ -17,8 +17,8 @@ The documented `rfg.api.create_app` factory and API v1 contract are the supporte
 The Wheel is installed into the business backend and mounted on its FastAPI host. The host supplies filesystem paths and authorization, while the mounted RFG application exposes its versioned API and mapped resources to the business frontend.
 
 <picture>
-  <source srcset="docs/rfg-integration-architecture.svg" type="image/svg+xml">
-  <img src="docs/rfg-integration-architecture.jpg" alt="RFG Wheel integration architecture">
+  <source srcset="https://raw.githubusercontent.com/MehverLibs/remappable-file-gateway/main/docs/rfg-integration-architecture.svg" type="image/svg+xml">
+  <img src="https://raw.githubusercontent.com/MehverLibs/remappable-file-gateway/main/docs/rfg-integration-architecture.jpg" alt="RFG Wheel integration architecture">
 </picture>
 
 - [OpenAPI 3.2 schema](docs/api/openapi.yaml)
