@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 
 from fastapi.staticfiles import StaticFiles
-from rfg.api import create_app
+from remappable_file_gateway import create_app
 
 
 def _required_directory(name: str, default: str, *, create: bool = False) -> Path:

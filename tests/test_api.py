@@ -12,8 +12,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 
 from conftest import mapping_doc, mapping_entry, save_mapping, symlink_or_skip, write_file
-from rfg.api import create_app
-from rfg.auth import AllowAllAuthorizer, AuthorizationDenied, Scope
+from remappable_file_gateway import create_app
+from remappable_file_gateway.auth import AllowAllAuthorizer, AuthorizationDenied, Scope
 
 
 class DenyAllAuthorizer:

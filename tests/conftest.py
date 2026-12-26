@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from rfg.catalog import ZIP_SUFFIX
+from remappable_file_gateway.catalog import ZIP_SUFFIX
 
 
 @pytest.fixture

@@ -35,7 +35,7 @@ if "!RFG_WHEEL!"=="" (
                 echo Failed to install the local wheel.
                 set "RFG_EXIT=1"
             ) else (
-                .venv\Scripts\python.exe -c "import rfg; print(rfg.__file__)"
+                .venv\Scripts\python.exe -c "import remappable_file_gateway; print(remappable_file_gateway.__file__)"
                 if errorlevel 1 set "RFG_EXIT=1"
             )
         )

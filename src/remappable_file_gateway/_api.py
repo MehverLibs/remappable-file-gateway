@@ -124,7 +124,7 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
     app.state.hash_capacity = threading.BoundedSemaphore(_HASH_CAPACITY)
     def openapi() -> dict[str, Any]:
         if app.openapi_schema is None:
-            packaged_schema = files("rfg").joinpath("openapi.yaml")
+            packaged_schema = files("remappable_file_gateway").joinpath("openapi.yaml")
             # Wheels carry this package resource. The source checkout intentionally
             # keeps one canonical file under docs/ for development and tests.
             if packaged_schema.is_file():

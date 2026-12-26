@@ -9,8 +9,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from conftest import mapping_doc, mapping_entry, save_mapping, write_file, write_rfg_zip
-from rfg.api import create_app
-from rfg.auth import Scope
+from remappable_file_gateway import create_app
+from remappable_file_gateway.auth import Scope
 
 DAV = "{DAV:}"
 
@@ -111,7 +111,7 @@ def test_xml_limits(browsing, body):
 
 
 def test_response_capacity_is_not_truncated(browsing, monkeypatch):
-    monkeypatch.setattr("rfg.resource_listing.MAX_RESPONSES", 1)
+    monkeypatch.setattr("remappable_file_gateway.resource_listing.MAX_RESPONSES", 1)
     result = properties(browsing, depth="1")
     assert result.status_code == 503
     assert ET.fromstring(result.content).find("{urn:rfg}collection-limit") is not None
@@ -129,7 +129,7 @@ def test_response_capacity_is_not_truncated(browsing, monkeypatch):
 
 
 def test_response_byte_budget_is_not_truncated(browsing, monkeypatch):
-    monkeypatch.setattr("rfg.resource_listing.MAX_RESPONSE_BYTES", 128, raising=False)
+    monkeypatch.setattr("remappable_file_gateway.resource_listing.MAX_RESPONSE_BYTES", 128, raising=False)
     result = properties(browsing, depth="1")
     assert result.status_code == 503
     assert "collection-limit" in result.text and "multistatus" not in result.text
@@ -263,7 +263,7 @@ def test_nested_mount_encoding_and_no_scan(library_root, data_dir, mapping_path,
     host.mount("/" + mount, middle)
     prefix = "/" + quote(mount, safe="") + "/inner"
     with TestClient(host) as client:
-        monkeypatch.setattr("rfg.api.scan", lambda _: pytest.fail("browse must not scan"))
+        monkeypatch.setattr("remappable_file_gateway._api.scan", lambda _: pytest.fail("browse must not scan"))
         page = client.get(prefix + "/res/" + quote("目录", safe="") + "/")
         url = prefix + "/res/" + quote(name, safe="/")
         assert 'href="' + url + '"' in page.text
@@ -275,7 +275,7 @@ def test_nested_mount_encoding_and_no_scan(library_root, data_dir, mapping_path,
 
 
 def test_attachment_header_sanitization(library_root, data_dir, mapping_path):
-    from rfg.content import _disposition
+    from remappable_file_gateway.content import _disposition
     unsafe = _disposition('folder/na\r\n"me-名字.txt')
     assert unsafe.startswith('attachment; filename="na___me-__.txt";')
     assert "\r" not in unsafe and "\n" not in unsafe and "folder" not in unsafe
@@ -294,7 +294,7 @@ def test_attachment_header_sanitization(library_root, data_dir, mapping_path):
 def test_body_limit_stops_reading():
     import asyncio
     from fastapi import HTTPException, Request
-    from rfg.resource_listing import selector
+    from remappable_file_gateway.resource_listing import selector
 
     calls = []
     async def receive():
@@ -328,7 +328,7 @@ def test_dav_displayname_and_href_character_roundtrip(library_root, data_dir, ma
 
 
 def test_xml_serialization_preserves_carriage_return():
-    from rfg.resource_listing import xml_response
+    from remappable_file_gateway.resource_listing import xml_response
     element = ET.Element(DAV + "displayname")
     element.text = "a\rb\nc"
     result = xml_response(element, 200)
@@ -349,7 +349,7 @@ def test_dav_budget_counts_serialized_carriage_return_references(library_root, d
         unescaped = serialized.replace(b"&#13;", b"\r")
         budget = (len(serialized) + len(unescaped)) // 2
         assert len(unescaped) < budget < len(serialized)
-        monkeypatch.setattr("rfg.resource_listing.MAX_RESPONSE_BYTES", budget)
+        monkeypatch.setattr("remappable_file_gateway.resource_listing.MAX_RESPONSE_BYTES", budget)
         limited = properties(client, url)
         assert limited.status_code == 503
         assert b"multistatus" not in limited.content and b"collection-limit" in limited.content

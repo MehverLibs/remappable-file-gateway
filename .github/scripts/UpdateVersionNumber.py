@@ -11,7 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 TARGETS = [
     ("pyproject.toml", re.compile(r'^(version\s*=\s*")([^"]+)(")', re.MULTILINE)),
-    ("src/rfg/__init__.py", re.compile(r'^(__version__\s*=\s*")([^"]+)(")', re.MULTILINE)),
+    ("src/remappable_file_gateway/__init__.py", re.compile(r'^(__version__\s*=\s*")([^"]+)(")', re.MULTILINE)),
     ("docs/api/openapi.yaml", re.compile(r'^(  version:\s*)(\S+)()', re.MULTILINE)),
     ("example/requirements.txt", re.compile(r'^(remappable-file-gateway==)([^\s#]+)()', re.MULTILINE)),
     ("README.md", re.compile(r'(remappable-file-gateway==)([0-9][0-9A-Za-z.+-]*)()')),

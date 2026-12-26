@@ -18,9 +18,9 @@ import uvicorn
 from fastapi import FastAPI
 
 from conftest import mapping_doc, mapping_entry, save_mapping, write_file, write_rfg_zip
-from rfg import ArchiveLimits
-from rfg.api import create_app
-from rfg.auth import Scope
+from remappable_file_gateway import ArchiveLimits
+from remappable_file_gateway import create_app
+from remappable_file_gateway.auth import Scope
 
 DAV = "{DAV:}"
 PROPFIND_PROPERTIES = (

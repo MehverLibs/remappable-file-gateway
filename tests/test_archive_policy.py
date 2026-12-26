@@ -12,9 +12,9 @@ from fastapi.testclient import TestClient
 
 from conftest import (mapping_doc, mapping_entry, save_mapping, small_png,
                       write_file, write_rfg_zip, make_encrypted_zip)
-from rfg import ArchiveLimits
-from rfg.api import create_app
-from rfg.catalog import scan
+from remappable_file_gateway import ArchiveLimits
+from remappable_file_gateway import create_app
+from remappable_file_gateway.catalog import scan
 
 
 def configured(**changes):
@@ -164,7 +164,7 @@ def test_auth_precedes_diagnosis(library_root, data_dir, mapping_path, monkeypat
     with TestClient(app) as client:
         def forbidden(*args, **kwargs):
             pytest.fail('diagnosis before authorization')
-        monkeypatch.setattr('rfg.api.ResourceView', forbidden)
+        monkeypatch.setattr('remappable_file_gateway._api.ResourceView', forbidden)
         for method, url, kwargs in [('GET', '/res/file', {}), ('HEAD', '/res/file', {}),
                                     ('PROPFIND', '/res/file', {'headers': {'Depth': '0'}}),
                                     ('POST', '/api/v1/hashes', {'json': {'local_path': 'p.rfg.zip!/a', 'algorithm': 'crc32'}})]:
@@ -264,7 +264,7 @@ def test_configuration_captured_and_no_request_rescan(library_root, data_dir, ma
 
 
 def test_legacy_default_constants_do_not_cap_consumers(library_root, data_dir, mapping_path, monkeypatch):
-    from rfg import catalog, content, hashes
+    from remappable_file_gateway import catalog, content, hashes
     for module in (catalog, content, hashes):
         for name in ('MAX_ZIP_MEMBER_BYTES', 'MAX_ZIP_TOTAL_BYTES', 'MAX_ZIP_ENTRIES', 'MAX_ZIP_RATIO'):
             monkeypatch.setattr(module, name, 1, raising=False)

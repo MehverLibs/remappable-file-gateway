@@ -8,7 +8,7 @@ import re
 import tempfile
 from pathlib import Path
 
-from rfg.api import create_app
+from remappable_file_gateway import create_app
 
 
 def test_frontend_constants_match_canonical_openapi() -> None:

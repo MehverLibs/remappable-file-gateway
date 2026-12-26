@@ -16,11 +16,11 @@ import zlib
 from pathlib import Path
 
 import pytest
-import rfg
+import remappable_file_gateway as rfg
 
 from conftest import small_png, write_file, write_rfg_zip
-from rfg.catalog import Source, scan
-from rfg.hashes import ChangedDuringHashError, HashError, SourceStaleError, UnsupportedImageError, compute_hash
+from remappable_file_gateway.catalog import Source, scan
+from remappable_file_gateway.hashes import ChangedDuringHashError, HashError, SourceStaleError, UnsupportedImageError, compute_hash
 
 
 def _mk_source(root: Path, relative: str, member: str | None = None, **overrides) -> Source:
@@ -104,7 +104,7 @@ class TestZipCrcReuse:
         src = _mk_source(library_root, "pack.rfg.zip", member="inner/data.bin")
         from unittest.mock import patch
         # CRC comes from the ZIP central directory; member payload must not open.
-        with patch("rfg.hashes.zipfile.ZipFile.open", side_effect=AssertionError("must not stream member")):
+        with patch("remappable_file_gateway.hashes.zipfile.ZipFile.open", side_effect=AssertionError("must not stream member")):
             value, code = compute_hash(library_root, src, "crc32")
         assert code == "reused"
         import zipfile
@@ -180,8 +180,8 @@ from pathlib import Path
 import sys
 from PIL import Image
 Image.MAX_IMAGE_PIXELS = 123456789
-import rfg.hashes as hashes
-import rfg
+import remappable_file_gateway.hashes as hashes
+import remappable_file_gateway as rfg
 assert Path(rfg.__file__).resolve() == Path(sys.argv[1])
 assert Image.MAX_IMAGE_PIXELS == 123456789
 assert hashes.DEFAULT_IMAGE_MAX_PIXELS == 123456789
@@ -389,13 +389,13 @@ assert hashes.DEFAULT_IMAGE_MAX_PIXELS == 123456789
 
 class TestHashProfile:
     def test_profile_for_image_algorithms(self) -> None:
-        from rfg.hashes import hash_profile
+        from remappable_file_gateway.hashes import hash_profile
         assert hash_profile("ahash") == "imagehash-8-v1"
         assert hash_profile("dhash") == "imagehash-8-v1"
         assert hash_profile("phash") == "imagehash-8-v1"
 
     def test_profile_for_hash_algorithms_is_none(self) -> None:
-        from rfg.hashes import hash_profile
+        from remappable_file_gateway.hashes import hash_profile
         assert hash_profile("md5") is None
         assert hash_profile("sha256") is None
         assert hash_profile("crc32") is None

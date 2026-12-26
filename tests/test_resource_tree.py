@@ -6,8 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import mapping_doc, mapping_entry, save_mapping
-from rfg.api import create_app
-from rfg.resource_tree import validate_tree
+from remappable_file_gateway import create_app
+from remappable_file_gateway.resource_tree import validate_tree
 
 
 @pytest.mark.parametrize("paths", [("a", "a/b"), ("a/b", "a"), ("x/a/b", "x/a")])
@@ -40,7 +40,7 @@ def test_disabled_mode_retains_collisions_and_recovery(library_root, data_dir, m
 
 def test_validation_before_scan_and_write(library_root, data_dir, mapping_path, monkeypatch):
     save_mapping(mapping_path, mapping_doc(mapping_entry("a", "one"), mapping_entry("a/b", "two")))
-    monkeypatch.setattr("rfg.api.scan", lambda _: pytest.fail("must validate before scanning"))
+    monkeypatch.setattr("remappable_file_gateway._api.scan", lambda _: pytest.fail("must validate before scanning"))
     with pytest.raises(ValueError, match="conflicts"):
         create_app(library_root, data_dir, enable_webdav=True)
 

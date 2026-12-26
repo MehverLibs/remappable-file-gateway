@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 
 from conftest import make_encrypted_zip, symlink_or_skip, write_empty_zip, write_file, write_rfg_zip
-from rfg import ArchiveLimits
-from rfg.catalog import MAX_ZIP_ENTRIES, Source, scan
+from remappable_file_gateway import ArchiveLimits
+from remappable_file_gateway.catalog import MAX_ZIP_ENTRIES, Source, scan
 
 
 # ---------------------------------------------------------------------------
@@ -229,11 +229,11 @@ class TestRfgZipEdgeCases:
             # The archive contains only this ordinary entry, not a raw NUL entry.
             pass
         # Only the member-name validator is exercised by the assertion below.
-        from rfg.catalog import _safe_member
+        from remappable_file_gateway.catalog import _safe_member
         assert _safe_member("a\x00b") is None
 
     def test_backslash_in_zip_entry_rejected(self) -> None:
-        from rfg.catalog import _safe_member
+        from remappable_file_gateway.catalog import _safe_member
         assert _safe_member("a\\b") is None
 
     def test_scan_is_idempotent(self, library_root: Path) -> None:

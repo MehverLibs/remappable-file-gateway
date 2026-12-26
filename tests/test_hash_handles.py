@@ -13,10 +13,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import small_png
-from rfg import hashes
-from rfg.api import create_app
-from rfg.catalog import scan
-from rfg.sources import ChangedDuringHashError, SourceStaleError
+from remappable_file_gateway import hashes
+from remappable_file_gateway import create_app
+from remappable_file_gateway.catalog import scan
+from remappable_file_gateway.sources import ChangedDuringHashError, SourceStaleError
 
 
 @pytest.fixture

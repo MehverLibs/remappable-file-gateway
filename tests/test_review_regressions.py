@@ -12,11 +12,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import mapping_doc, mapping_entry, save_mapping, write_file, write_rfg_zip
-from rfg import ArchiveLimits, api, resource_tree
-from rfg.api import create_app
-from rfg.auth import AuthorizationDenied, Scope
-from rfg.catalog import scan
-from rfg.mapping import HASH_FIELDS, load
+from remappable_file_gateway import ArchiveLimits, _api as api, resource_tree
+from remappable_file_gateway import create_app
+from remappable_file_gateway.auth import AuthorizationDenied, Scope
+from remappable_file_gateway.catalog import scan
+from remappable_file_gateway.mapping import HASH_FIELDS, load
 
 
 @pytest.mark.parametrize("tree_enabled", [False, True])

@@ -123,7 +123,7 @@ these structural checks, source identity validation or ZIP read safety.
 
 ### Host-instance archive limits
 
-The public Python configuration is `from rfg import ArchiveLimits`, passed as the
+The public Python configuration is `from remappable_file_gateway import ArchiveLimits`, passed as the
 optional keyword `create_app(..., archive_limits=ArchiveLimits(...))`. This frozen
 value has four fields:
 
@@ -195,7 +195,7 @@ Both remain HTTP 200 terminal failures, with handles closed on failure or when
 the consumer closes the streaming generator. These checks cannot guarantee
 detection of transient changes that leave both path and handle checks unchanged.
 
-Image hashing captures Pillow's current default when `rfg.hashes` first imports. RFG does not mutate Pillow on import, temporarily restores its process-global setting after each locked open, and provides no HTTP or factory parameter to override this limit. Images over it return the terminal, non-retryable `image_too_large` failure code.
+Image hashing captures Pillow's current default when `remappable_file_gateway.hashes` first imports. RFG does not mutate Pillow on import, temporarily restores its process-global setting after each locked open, and provides no HTTP or factory parameter to override this limit. Images over it return the terminal, non-retryable `image_too_large` failure code.
 
 ## Resource delivery
 

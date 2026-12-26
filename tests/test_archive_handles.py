@@ -11,11 +11,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import mapping_doc, mapping_entry, save_mapping, small_png, write_rfg_zip
-from rfg import ArchiveLimits
-from rfg.api import create_app
-from rfg.catalog import scan
-from rfg import hashes, sources
-from rfg.sources import ChangedDuringHashError, SourceStaleError, verify_rejection
+from remappable_file_gateway import ArchiveLimits
+from remappable_file_gateway import create_app
+from remappable_file_gateway.catalog import scan
+from remappable_file_gateway import hashes, sources
+from remappable_file_gateway.sources import ChangedDuringHashError, SourceStaleError, verify_rejection
 
 
 @pytest.mark.parametrize('damage', ['local_name', 'compression'])

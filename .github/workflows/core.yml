@@ -33,7 +33,12 @@ jobs:
           assert len(wheels) == 1, wheels
           with ZipFile(wheels[0]) as wheel:
               names = set(wheel.namelist())
-          assert "rfg/openapi.yaml" in names
+          assert "remappable_file_gateway/openapi.yaml" in names
+          assert "mehver/rfg/__init__.py" in names
+          assert "mehver/__init__.py" not in names
+          assert "mehver/rfg/api.py" not in names
+          assert "remappable_file_gateway/api.py" not in names
+          assert not any(name.startswith("rfg/") for name in names)
           assert any(name.endswith(".dist-info/licenses/LICENSE") for name in names)
           assert any(name.endswith(".dist-info/licenses/LICENSE-MITNC") for name in names)
           assert not [name for name in names if name.startswith(("example/", "tests/", "data/"))]

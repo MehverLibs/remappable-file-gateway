@@ -12,10 +12,10 @@ from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 from openapi_spec_validator import OpenAPIV32SpecValidator
 
-from rfg import __version__
-from rfg.api import create_app
-from rfg.mapping import safe_path
-from rfg.resource_tree import Node, href
+from remappable_file_gateway import __version__
+from remappable_file_gateway import create_app
+from remappable_file_gateway.mapping import safe_path
+from remappable_file_gateway.resource_tree import Node, href
 from starlette.requests import Request
 
 
@@ -69,7 +69,7 @@ def test_canonical_contract(library_root, data_dir):
     canonical = yaml.safe_load((Path(__file__).resolve().parents[1] / "docs/api/openapi.yaml").read_text())
     OpenAPIV32SpecValidator(canonical).validate()
     assert canonical["openapi"] == "3.2.0"
-    assert canonical["info"]["version"] == __version__ == "1.1.1"
+    assert canonical["info"]["version"] == __version__ == "2.0.0"
     assert "207" in canonical["paths"]["/res/{virtual_path}"]["additionalOperations"]["PROPFIND"]["responses"]
     with TestClient(create_app(library_root, data_dir)) as client:
         assert client.get("/openapi.json").json() == canonical

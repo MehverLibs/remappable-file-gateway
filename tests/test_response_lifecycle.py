@@ -8,9 +8,9 @@ import pytest
 from starlette.requests import Request
 
 from conftest import mapping_doc, mapping_entry, write_file, write_rfg_zip
-from rfg import content
-from rfg.catalog import scan
-from rfg.resource_tree import ResourceView
+from remappable_file_gateway import content
+from remappable_file_gateway.catalog import scan
+from remappable_file_gateway.resource_tree import ResourceView
 
 
 @pytest.mark.parametrize("archive", [False, True])

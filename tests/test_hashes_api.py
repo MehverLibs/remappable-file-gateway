@@ -14,8 +14,8 @@ from fastapi.testclient import TestClient
 import pytest
 
 from conftest import write_file, write_rfg_zip
-from rfg.api import create_app
-from rfg.auth import AllowAllAuthorizer, Scope
+from remappable_file_gateway import create_app
+from remappable_file_gateway.auth import AllowAllAuthorizer, Scope
 
 
 class ScopeAuthorizer:
@@ -74,7 +74,7 @@ def test_hash_scope_is_used(library_root: Path, data_dir: Path) -> None:
     app = create_app(library_root, data_dir, authorizer=ScopeAuthorizer(Scope.HASHES_COMPUTE))
     with TestClient(app) as client:
         assert client.get("/api/v1/meta/local").status_code == 403
-        app.state.catalog_snapshot = __import__("rfg.catalog", fromlist=["scan"]).scan(library_root)
+        app.state.catalog_snapshot = __import__("remappable_file_gateway.catalog", fromlist=["scan"]).scan(library_root)
         assert client.post("/api/v1/hashes", json={"local_path": "a.txt", "algorithm": "md5"}).status_code == 200
 
 

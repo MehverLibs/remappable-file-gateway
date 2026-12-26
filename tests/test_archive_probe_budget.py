@@ -8,8 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import mapping_doc, mapping_entry, save_mapping, write_rfg_zip
-from rfg import ArchiveLimits, catalog
-from rfg.api import create_app
+from remappable_file_gateway import ArchiveLimits, catalog
+from remappable_file_gateway import create_app
 
 
 @pytest.mark.parametrize('scope', ['archive', 'member'])

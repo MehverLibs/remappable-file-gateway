@@ -1,2 +1,2 @@
-remappable-file-gateway==1.1.1
+remappable-file-gateway==2.0.0
 -r backend/requirements.txt

@@ -117,5 +117,5 @@ def test_starter_docs_and_ignores_are_local() -> None:
 
 def test_backend_reaches_only_the_installed_package() -> None:
     backend = (ROOT / "backend/app.py").read_text(encoding="utf-8")
-    assert "from rfg.api import create_app" in backend
+    assert "from remappable_file_gateway import create_app" in backend
     assert "sys.path" not in backend

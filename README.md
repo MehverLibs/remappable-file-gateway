@@ -10,7 +10,22 @@ RemappableFileGateway is a Python package for serving local files through virtua
 
 `example/` is a copyable standalone starter with a fixed published Wheel dependency. `example/wheel-example-bridge/` contains optional local Wheel tooling: one script builds from this repository, while explicit-artifact helpers also work after copying the starter.
 
-The documented `rfg.api.create_app` factory and API v1 contract are the supported integration surface. Hosts must not depend on `app.state`, package-private modules, example environment variables, or example UI behavior.
+The documented `remappable_file_gateway.create_app` factory and API v1 contract are the supported integration surface. Hosts must not depend on `app.state`, package-private modules, example environment variables, or example UI behavior.
+
+## Upgrading to 2.x
+
+Keep installing `remappable-file-gateway`. Both `remappable_file_gateway` and
+`mehver.rfg` expose the same Python API. The HTTP API stays at v1.
+
+| 1.x import | 2.x import |
+| --- | --- |
+| `import rfg` | `from mehver import rfg` |
+| `from rfg.api import create_app` | `from remappable_file_gateway import create_app` or `from mehver.rfg import create_app` |
+| `from rfg.auth import AuthorizationDenied, Scope` | `from remappable_file_gateway import AuthorizationDenied, Scope` or `from mehver.rfg import AuthorizationDenied, Scope` |
+
+If you used `import rfg.api`, switch to `from mehver import rfg` and call
+`rfg.create_app(...)` instead of `rfg.api.create_app(...)`. Neither new package
+provides an `.api` submodule.
 
 ## Integration Overview
 
@@ -58,7 +73,7 @@ python -m pip install dist/remappable_file_gateway-*.whl
 A downstream application can lock the package to an exact version in its own dependency file, for example:
 
 ```text
-remappable-file-gateway==1.1.1
+remappable-file-gateway==2.0.0
 ```
 
 This repository can be configured for public PyPI publishing when its release process is ready; it does not imply that every fork or deployment is published there.
@@ -76,6 +91,21 @@ No workflow runs on `push`, pull request, or a schedule. The Core and Example wo
 `Core Wheel Verification` and `Example Reference Verification` only verify. A manual run of `Release Verification And PyPI Publishing` also only verifies; it never uploads an asset or publishes. A published GitHub Release runs the same full gate first, then attaches the validated wheel to that Release and publishes it to PyPI only if every check passes. The Example and release workflows consume Docker and Windows runner time, so use the release workflow rather than running every workflow by default.
 
 For local checks, install a built Wheel and test dependencies before running the core or Example checks. Frontend checks live in `example/frontend`: `pnpm test` and `pnpm run build`.
+
+### Updating the version
+
+Before tagging a release, run these commands from the repository root, replacing
+`OLD` and `NEW` with the current and target versions:
+
+```sh
+python .github/scripts/UpdateVersionNumber.py OLD NEW
+python .github/scripts/UpdateVersionNumber.py --check NEW
+```
+
+The first command updates package metadata, `__version__`, the OpenAPI document,
+dependency pins, and the version test. Include those changes in the commit you tag.
+The Core and Release workflows only check versions. For a published release,
+the Release workflow also checks that the tag matches `v<version>`.
 
 ### Public PyPI publishing
 
@@ -95,14 +125,14 @@ Provide credentials through Twine configuration, keyring, or environment variabl
 
 ## Embed the Package
 
-RFG is an application factory intended to be mounted by a host FastAPI application. The host owns server startup, configuration, authentication, and application UI hosting. `rfg.auth.Scope` supplies stable scope names; a policy can raise `AuthorizationDenied` to return a 403 without importing FastAPI:
+RFG is an application factory intended to be mounted by a host FastAPI application. The host owns server startup, configuration, authentication, and application UI hosting. `remappable_file_gateway.Scope` supplies stable scope names; a policy can raise `AuthorizationDenied` to return a 403 without importing FastAPI:
 
 ```python
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from rfg.api import create_app
-from rfg.auth import AuthorizationDenied, Scope
+from remappable_file_gateway import create_app
+from remappable_file_gateway import AuthorizationDenied, Scope
 
 
 class HostAuthorizer:
@@ -175,8 +205,8 @@ Pass a frozen `ArchiveLimits` value when creating the application. Existing call
 without `archive_limits` keep the same numeric defaults:
 
 ```python
-from rfg import ArchiveLimits
-from rfg.api import create_app
+from remappable_file_gateway import ArchiveLimits
+from remappable_file_gateway import create_app
 
 rfg_app = create_app(
     resource_root=library_root, data_directory=data_directory,
@@ -223,11 +253,11 @@ with 403 propstat for refused length/ETag facts and `rfg:archive-policy-denied`.
 After the recorded container changes those facts become unavailable (503 propstat),
 not policy refusals. Authorization is checked before source diagnostics.
 
-Image hashing captures Pillow's current default when `rfg.hashes` first imports;
+Image hashing captures Pillow's current default when `remappable_file_gateway.hashes` first imports;
 RFG does not change Pillow on import and temporarily restores its process-global
 setting after each locked image open. `ArchiveLimits` does not change that pixel
 protection, DAV request/listing bounds, hash concurrency, or filesystem operations.
-The wheel packages the canonical `docs/api/openapi.yaml` as `rfg/openapi.yaml`;
+The wheel packages the canonical `docs/api/openapi.yaml` as `remappable_file_gateway/openapi.yaml`;
 runtime `/openapi.json` and `/docs` use that schema.
 
 ## License

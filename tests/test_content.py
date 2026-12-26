@@ -11,8 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import mapping_doc, mapping_entry, save_mapping, symlink_or_skip, write_file, write_rfg_zip
-from rfg.api import create_app
-from rfg.auth import AllowAllAuthorizer
+from remappable_file_gateway import create_app
+from remappable_file_gateway.auth import AllowAllAuthorizer
 
 
 def _app(library_root: Path, data_dir: Path, **kw) -> TestClient:

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from conftest import mapping_doc, mapping_entry, save_mapping, symlink_or_skip
-from rfg.mapping import load, save, validate_document
+from remappable_file_gateway.mapping import load, save, validate_document
 
 
 # ---------------------------------------------------------------------------
