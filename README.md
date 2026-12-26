@@ -2,6 +2,7 @@
 
 <a href='https://opensource.org/license/bsd-3-clause'><img src="https://img.shields.io/badge/License-BSD--3--Clause-blue.svg" alt=""/></a>
 <a href='https://github.com/the-shop/mitnc'><img src="https://img.shields.io/badge/License-MITNC--1.0-red.svg" alt=""/></a>
+<a href='https://github.com/MehverLibs/remappable-file-gateway/actions/workflows/release.yml'><img src="https://img.shields.io/github/actions/workflow/status/MehverLibs/remappable-file-gateway/release.yml?label=CI%2FCD" alt="CI/CD"/></a>
 <br/>
 <a href='https://github.com/MehverLibs/remappable-file-gateway'><img src="https://img.shields.io/badge/-GitHub-3A3A3A?style=flat&amp;logo=GitHub&amp;logoColor=white" referrerpolicy="no-referrer" alt="GitHub"></a>
 <a href='https://pypi.org/project/remappable-file-gateway/'><img src="https://img.shields.io/badge/-PyPI-006DAD?style=flat&amp;logo=PyPI&amp;logoColor=white" referrerpolicy="no-referrer" alt="PyPI"></a>
