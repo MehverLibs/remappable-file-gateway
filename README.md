@@ -13,12 +13,12 @@ RemappableFileGateway is a Python package for serving local files through virtua
 
 The documented `remappable_file_gateway.create_app` factory and API v1 contract are the supported integration surface. Hosts must not depend on `app.state`, package-private modules, example environment variables, or example UI behavior.
 
-## Upgrading to 2.x
+## Upgrading to v2.x.x
 
 Keep installing `remappable-file-gateway`. Both `remappable_file_gateway` and
 `mehver.rfg` expose the same Python API. The HTTP API stays at v1.
 
-| 1.x import | 2.x import |
+| v1.x.x import | v2.x.x import |
 | --- | --- |
 | `import rfg` | `from mehver import rfg` |
 | `from rfg.api import create_app` | `from remappable_file_gateway import create_app` or `from mehver.rfg import create_app` |
