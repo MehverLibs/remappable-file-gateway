@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
-"""Safe, ephemeral scanning of ordinary files and `.rfg.zip` leaves."""
+"""Safe, ephemeral scanning of ordinary files and `.rfg.zip` members."""
 from __future__ import annotations
 
 import os
@@ -18,7 +18,8 @@ ZIP_SUFFIX = ".rfg.zip"
 # Bound the added member-header probes independently of host-selected ceilings.
 # This does not bound ZipFile's existing central-directory parsing work.
 _MAX_REFUSAL_PROBES = 10_000
-# Compatibility names describe defaults, not process-global policy switches.
+# Compatibility exports of the default limits. The scanner reads ArchiveLimits,
+# not these names, so rebinding them does not change scan behavior.
 MAX_ZIP_MEMBER_BYTES = DEFAULT_ARCHIVE_LIMITS.max_member_bytes
 MAX_ZIP_RATIO = DEFAULT_ARCHIVE_LIMITS.max_compression_ratio
 MAX_ZIP_ENTRIES = DEFAULT_ARCHIVE_LIMITS.max_entries

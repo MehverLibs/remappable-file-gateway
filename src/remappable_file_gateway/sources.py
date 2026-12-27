@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
-"""Exceptions shared by source consumers (delivery and hashing)."""
+"""Source-state exceptions and refusal-identity validation shared by delivery and hashing."""
 from __future__ import annotations
 
 import os

@@ -65,7 +65,7 @@ Host updates under the resource directory become visible to the container immedi
   rfg/mapping.json              the only file written by RFG
 ```
 
-The host, not the Wheel, serves the example application UI at `index/index.html` from the same data root that RFG uses for `rfg/mapping.json`; API and documentation routes take precedence. This is separate from the optional `/res` directory pages available in RFG 1.1. To upgrade a persisted UI, delete `<data>/index/index.html` before starting.
+The host, not the Wheel, serves the example application UI at `index/index.html` from the same data root that RFG uses for `rfg/mapping.json`; API and documentation routes take precedence. This is separate from the optional `/res` directory pages available in RFG. To upgrade a persisted UI, delete `<data>/index/index.html` before starting.
 
 ## Testing and local Wheel verification
 

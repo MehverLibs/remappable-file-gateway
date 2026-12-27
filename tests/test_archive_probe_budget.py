@@ -22,8 +22,9 @@ def test_probe_budget_limits_attempts_without_dropping_accepted_siblings(
             archive.writestr('first', b'xx')
             archive.writestr('second', b'xx')
             archive.writestr('small', b'x')
-    # Use raising=False so the regression first fails against the uncapped
-    # scanner, rather than failing because the implementation name is absent.
+    # The first probe exhausts the per-archive budget of 1; the second refused
+    # member is not probed. raising=False lets the patch create the attribute
+    # if absent.
     monkeypatch.setattr(catalog, '_MAX_REFUSAL_PROBES', 1, raising=False)
     original_open = zipfile.ZipFile.open
     attempts, members, containers, handles = [], [], [], []

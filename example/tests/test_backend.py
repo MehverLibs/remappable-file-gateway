@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
-"""The example is a host layer over the public installed/visible rfg package."""
+"""The example is a host layer over the public remappable_file_gateway package, whether installed or visible from the source tree."""
 from __future__ import annotations
 
 import importlib.util

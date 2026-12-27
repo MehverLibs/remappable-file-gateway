@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 #
-# NOTE: This script is called by CI and local release checks — .github/workflows/release.yml
+# NOTE: This script is called by CI (core and release workflows) and local release checks.
 
 import re
 import sys
