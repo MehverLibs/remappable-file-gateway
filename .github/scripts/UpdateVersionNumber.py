@@ -10,14 +10,18 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 TARGETS = [
-    ("pyproject.toml", re.compile(r'^(version\s*=\s*")([^"]+)(")', re.MULTILINE)),
-    ("src/remappable_file_gateway/__init__.py", re.compile(r'^(__version__\s*=\s*")([^"]+)(")', re.MULTILINE)),
-    ("docs/api/openapi.yaml", re.compile(r'^(  version:\s*)(\S+)()', re.MULTILINE)),
+    ("src/fastapi/pyproject.toml", re.compile(r'^(version\s*=\s*")([^"]+)(")', re.MULTILINE)),
+    ("src/fastapi/remappable_file_gateway/__init__.py", re.compile(r'^(__version__\s*=\s*")([^"]+)(")', re.MULTILINE)),
+    ("src/openapi/openapi.yaml", re.compile(r'^(  version:\s*)(\S+)()', re.MULTILINE)),
     ("example/requirements.txt", re.compile(r'^(remappable-file-gateway==)([^\s#]+)()', re.MULTILINE)),
     ("README.md", re.compile(r'(remappable-file-gateway==)([0-9][0-9A-Za-z.+-]*)()')),
     ("example/README.md", re.compile(r'(remappable-file-gateway==)([0-9][0-9A-Za-z.+-]*)()')),
-    ("tests/test_openapi.py", re.compile(r'(== __version__ == ")([^"]+)(")')),
+    ("tests/fastapi/test_openapi.py", re.compile(r'(== __version__ == ")([^"]+)(")')),
 ]
+for alias in ("rfg", "mehver-rfg"):
+    path = f"src/fastapi/aliases/{alias}/pyproject.toml"
+    TARGETS.append((path, TARGETS[0][1]))
+    TARGETS.append((path, re.compile(r'^(dependencies = \["remappable-file-gateway==)([^"]+)("\])$', re.MULTILINE)))
 
 
 def normalize_version(value: str) -> str:
@@ -58,10 +62,10 @@ def update_version(old_version: str, new_version: str) -> int:
 
 def check_version(expected_version: str | None) -> int:
     if expected_version is None:
-        pyproject = read_target("pyproject.toml")
+        pyproject = read_target("src/fastapi/pyproject.toml")
         match = TARGETS[0][1].search(pyproject)
         if match is None:
-            raise SystemExit("Could not read version from pyproject.toml")
+            raise SystemExit("Could not read version from src/fastapi/pyproject.toml")
         expected_version = match.group(2)
     expected_version = normalize_version(expected_version)
 

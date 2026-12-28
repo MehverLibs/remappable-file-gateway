@@ -77,4 +77,4 @@ python -m pytest -q -o pythonpath= tests
 cd frontend && pnpm test && pnpm run build
 ```
 
-For an explicit local Wheel instead of PyPI, see [`wheel-example-bridge/README.md`](wheel-example-bridge/README.md). Its explicit artifact helpers work anywhere; its one-step Windows script builds this repository's Wheel before installing it.
+For an explicit local Wheel instead of PyPI, see [`wheel-example-bridge/README.md`](wheel-example-bridge/README.md). Its explicit artifact helpers work anywhere; its one-step Windows script builds this repository's `src/fastapi/` Wheel before installing it.

@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Mehver (https://github.com/Mehver)
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mehver-rfg"
+version = "2.0.0"
+description = "Installation alias for remappable-file-gateway"
+requires-python = ">=3.10"
+license = "BSD-3-Clause AND LicenseRef-MITNC-1.0"
+dependencies = ["remappable-file-gateway==2.0.0"]
+
+[tool.hatch.build.targets.wheel]
+bypass-selection = true

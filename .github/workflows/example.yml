@@ -15,7 +15,7 @@ jobs:
         with:
           python-version: "3.14"
       - run: python -m pip install --upgrade pip build
-      - run: python -m build --wheel
+      - run: python -m build --wheel --outdir dist src/fastapi
       - name: Test example host against wheel
         run: |
           python -m venv .ci-venv
@@ -44,7 +44,7 @@ jobs:
         with:
           python-version: "3.14"
       - run: python -m pip install --upgrade pip build
-      - run: python -m build --wheel
+      - run: python -m build --wheel --outdir dist src/fastapi
       - name: Build bridge image against local wheel
         run: |
           wheel="$(realpath dist/*.whl)"
@@ -61,7 +61,7 @@ jobs:
         with:
           python-version: "3.14"
       - run: python -m pip install --upgrade pip build
-      - run: python -m build --wheel
+      - run: python -m build --wheel --outdir dist src/fastapi
       - name: Set up example environment from local wheel
         shell: cmd
         working-directory: example

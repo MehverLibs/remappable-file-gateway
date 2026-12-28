@@ -23,7 +23,7 @@ jobs:
       - name: Build wheel
         run: |
           python -m pip install --upgrade pip build
-          python -m build --wheel
+          python -m build --wheel --outdir dist src/fastapi
       - name: Check wheel contents
         run: |
           python - <<'PY'
@@ -48,4 +48,4 @@ jobs:
           python -m venv .ci-venv
           wheel="$(realpath dist/*.whl)"
           .ci-venv/bin/python -m pip install "${wheel}[dev]"
-          .ci-venv/bin/python -m pytest -q -o pythonpath= tests
+          .ci-venv/bin/python -m pytest -q -o pythonpath= tests/fastapi

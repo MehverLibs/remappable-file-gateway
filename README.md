@@ -37,21 +37,24 @@ The Wheel is installed into the business backend and mounted on its FastAPI host
   <img src="https://raw.githubusercontent.com/MehverLibs/remappable-file-gateway/main/docs/rfg-integration-architecture.jpg" alt="RFG Wheel integration architecture">
 </picture>
 
-- [OpenAPI 3.2 schema](docs/api/openapi.yaml)
+- [OpenAPI 3.2 schema](src/openapi/openapi.yaml)
 - [API companion](docs/api/contract.md)
 - [Standalone example](example/README.md)
 
 ## Layout
 
 ```text
-docs/api/          Versioned HTTP contract (OpenAPI schema and normative companion)
-src/               RFG package source
-tests/             Core library tests
+docs/api/          Normative HTTP API companion
+src/openapi/       Canonical OpenAPI 3.2 schema
+src/fastapi/       RFG package source, aliases, and build metadata
+  aliases/         Metadata-only installation alias projects
+tests/fastapi/     Core library tests
 example/           Copyable standalone example starter
   backend/         Example host
   frontend/        Reference frontend
   tests/           Reference-host tests
   wheel-example-bridge/ Optional local Wheel verification tools
+pytest.ini         Root pytest configuration
 ```
 
 ## Wheel Distribution
@@ -60,7 +63,7 @@ Build a wheel from the repository root:
 
 ```sh
 rm -f dist/remappable_file_gateway-*.whl
-python -m pip wheel --no-deps --wheel-dir dist .
+python -m pip wheel --no-deps --wheel-dir dist src/fastapi
 ```
 
 The wheel is written to `dist/`. Its dependencies are intentionally not bundled; they are resolved when the downstream application installs the wheel.
@@ -110,9 +113,9 @@ the Release workflow also checks that the tag matches `v<version>`.
 
 ### Public PyPI publishing
 
-Before the first public release, configure a PyPI Trusted Publisher (or Pending Publisher) for the GitHub owner and repository, workflow filename `.github/workflows/release.yml`, and environment `pypi`. Also create and protect the GitHub `pypi` environment with required reviewers before enabling publishing. See the [PyPI Trusted Publisher setup documentation](https://docs.pypi.org/trusted-publishers/adding-a-publisher/).
+Before the first public release, configure a PyPI Trusted Publisher (or Pending Publisher) for the GitHub owner and repository, workflow filename `release.yml` (not its path), and environment `pypi`. Also create and protect the GitHub `pypi` environment with required reviewers before enabling publishing. See the [PyPI Trusted Publisher setup documentation](https://docs.pypi.org/trusted-publishers/adding-a-publisher/).
 
-The `pyproject.toml` version and GitHub Release tag must be the version and `v<version>`, respectively. Create and publish (not merely draft) the GitHub Release; after all tests pass, the workflow builds and publishes the wheel. This uses GitHub OIDC and needs no long-lived PyPI token or secret.
+The `src/fastapi/pyproject.toml` version and GitHub Release tag must be the version and `v<version>`, respectively. Create and publish (not merely draft) the GitHub Release; after all tests pass, the workflow builds and publishes the wheel. This uses GitHub OIDC and needs no long-lived PyPI token or secret.
 
 ### Private index publication
 
@@ -258,7 +261,7 @@ Image hashing captures Pillow's current default when `remappable_file_gateway.ha
 RFG does not change Pillow on import and temporarily restores its process-global
 setting after each locked image open. `ArchiveLimits` does not change that pixel
 protection, DAV request/listing bounds, hash concurrency, or filesystem operations.
-The wheel packages the canonical `docs/api/openapi.yaml` as `remappable_file_gateway/openapi.yaml`;
+The wheel packages the canonical `src/openapi/openapi.yaml` as `remappable_file_gateway/openapi.yaml`;
 runtime `/openapi.json` and `/docs` use that schema.
 
 ## License

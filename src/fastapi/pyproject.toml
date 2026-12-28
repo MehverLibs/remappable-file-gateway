@@ -3,7 +3,8 @@
 
 [build-system]
 requires = ["hatchling>=1.27"]
-build-backend = "hatchling.build"
+build-backend = "rfg_build"
+backend-path = ["."]
 
 [project]
 name = "remappable-file-gateway"
@@ -31,12 +32,10 @@ Issues = "https://github.com/MehverLibs/remappable-file-gateway/issues"
 dev = ["httpx>=0.27,<1", "pytest>=8,<9", "openapi-spec-validator>=0.9,<1", "jsonschema>=4,<5", "uvicorn>=0.30,<1"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/remappable_file_gateway", "src/mehver/rfg"]
+only-include = ["remappable_file_gateway", "mehver/rfg"]
+dev-mode-dirs = ["."]
 
+# README, dual licenses, and the canonical OpenAPI schema stay at the repository root/shared src.
+# rfg_build.py stages them into a self-contained project for every PEP 517/660 operation.
 [tool.hatch.build.targets.wheel.force-include]
-"docs/api/openapi.yaml" = "remappable_file_gateway/openapi.yaml"
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["src"]
-cache_dir = ".pytest_cache"
+"openapi.yaml" = "remappable_file_gateway/openapi.yaml"

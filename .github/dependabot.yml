@@ -5,7 +5,7 @@ version: 2
 
 updates:
   - package-ecosystem: "pip"
-    directory: "/"
+    directory: "/src/fastapi"
     commit-message:
       prefix: "build(deps)"
     schedule:

@@ -8,8 +8,8 @@ set "IMAGE_TAG=%~1"
 set "REPO_ROOT=%~dp0\..\.."
 set "WHEEL_OUTPUT=wheel-example-bridge\.wheel-output"
 if "!IMAGE_TAG!"=="" set "IMAGE_TAG=rfg-example:local"
-if not exist "!REPO_ROOT!\pyproject.toml" (
-    echo RFG project pyproject.toml was not found: !REPO_ROOT!
+if not exist "!REPO_ROOT!\src\fastapi\pyproject.toml" (
+    echo RFG project pyproject.toml was not found: !REPO_ROOT!\src\fastapi
     set "RFG_EXIT=1"
 ) else (
     if exist "!WHEEL_OUTPUT!" rmdir /s /q "!WHEEL_OUTPUT!"
@@ -28,7 +28,7 @@ if not exist "!REPO_ROOT!\pyproject.toml" (
                 set "PYTHON=py -3"
             )
         )
-        !PYTHON! -m pip wheel --no-deps --wheel-dir "!WHEEL_OUTPUT!" "!REPO_ROOT!"
+        !PYTHON! -m pip wheel --no-deps --wheel-dir "!WHEEL_OUTPUT!" "!REPO_ROOT!\src\fastapi"
         if errorlevel 1 (
             echo Failed to build the local RFG Wheel.
             set "RFG_EXIT=1"

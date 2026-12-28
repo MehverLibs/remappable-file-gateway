@@ -168,8 +168,8 @@ class TestSourceStaleness:
 
 class TestImageHashes:
     def test_import_and_reload_do_not_change_pillow_pixel_limit(self) -> None:
-        project_root = Path(__file__).resolve().parents[1]
-        source_root = project_root / "src"
+        project_root = Path(__file__).resolve().parents[2]
+        source_root = project_root / "src" / "fastapi"
         package_file = Path(rfg.__file__).resolve()
         env = os.environ.copy()
         if package_file.is_relative_to(source_root):

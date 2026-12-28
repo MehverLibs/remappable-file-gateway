@@ -126,11 +126,17 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
         if app.openapi_schema is None:
             packaged_schema = files("remappable_file_gateway").joinpath("openapi.yaml")
             # Wheels carry this package resource. The source checkout intentionally
-            # keeps one canonical file under docs/ for development and tests.
+            # keeps one canonical file under src/openapi/ for development and tests;
+            # an unpacked sdist carries the same schema at its project root.
             if packaged_schema.is_file():
                 schema_text = packaged_schema.read_text(encoding="utf-8")
             else:
-                schema_text = (Path(__file__).resolve().parents[2] / "docs" / "api" / "openapi.yaml").read_text(encoding="utf-8")
+                source_file = Path(__file__).resolve()
+                candidates = (
+                    source_file.parents[1] / "openapi.yaml",
+                    source_file.parents[2] / "openapi" / "openapi.yaml",
+                )
+                schema_text = next(path for path in candidates if path.is_file()).read_text(encoding="utf-8")
             schema = yaml.safe_load(schema_text)
             if not isinstance(schema, dict):
                 raise RuntimeError("packaged OpenAPI schema is invalid")

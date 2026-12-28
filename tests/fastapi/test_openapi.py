@@ -20,7 +20,7 @@ from starlette.requests import Request
 
 
 def canonical_schema():
-    return yaml.safe_load((Path(__file__).resolve().parents[1] / "docs/api/openapi.yaml").read_text())
+    return yaml.safe_load((Path(__file__).resolve().parents[2] / "src/openapi/openapi.yaml").read_text())
 
 
 PATH_VECTORS = [
@@ -66,7 +66,7 @@ def test_generated_hrefs_match_resource_parameter_schema():
 
 
 def test_canonical_contract(library_root, data_dir):
-    canonical = yaml.safe_load((Path(__file__).resolve().parents[1] / "docs/api/openapi.yaml").read_text())
+    canonical = canonical_schema()
     OpenAPIV32SpecValidator(canonical).validate()
     assert canonical["openapi"] == "3.2.0"
     assert canonical["info"]["version"] == __version__ == "2.0.0"
@@ -77,8 +77,8 @@ def test_canonical_contract(library_root, data_dir):
 
 
 def test_release_metadata_matches_package_version():
-    root = Path(__file__).resolve().parents[1]
-    pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
+    root = Path(__file__).resolve().parents[2]
+    pyproject = (root / "src/fastapi/pyproject.toml").read_text(encoding="utf-8")
     match = re.search(r'(?m)^version\s*=\s*"([^"]+)"\s*$', pyproject)
     assert match is not None
     version = match.group(1)

@@ -84,7 +84,7 @@ def test_bridge_is_context_local_and_batch_scripts_keep_checkout_conventions() -
     assert "EnableDelayedExpansion" in image_script and "!IMAGE_TAG!" in image_script
     assert 'set /p "RFG_WHEEL=Local wheel path: "' in install_script
     assert "!PYTHON! -m pip wheel --no-deps" in image_script
-    assert "!REPO_ROOT!\\pyproject.toml" in image_script
+    assert "!REPO_ROOT!\\src\\fastapi\\pyproject.toml" in image_script
     clean_script = (ROOT / "wheel-example-bridge/clean.bat").read_text(encoding="utf-8").lower()
     assert "data" not in clean_script.replace("data and .env were preserved", "")
     assert "frontend\\node_modules" in clean_script and "frontend\\dist" in clean_script

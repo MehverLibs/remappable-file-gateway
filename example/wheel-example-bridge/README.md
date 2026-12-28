@@ -2,7 +2,7 @@
 
 This optional bridge verifies the current repository's RFG Wheel with this starter. The default `Dockerfile` and Compose setup install the fixed PyPI dependency instead.
 
-`install-local-wheel-and-build-image.bat` is the one-step Windows path. It locates the repository root relative to this directory, builds one Wheel from that source, installs it into the example, and builds a bridge image. Its optional argument is only the image tag:
+`install-local-wheel-and-build-image.bat` is the one-step Windows path. It locates the repository root relative to this directory, builds one Wheel from the `src/fastapi/` project, installs it into the example, and builds a bridge image. Its optional argument is only the image tag:
 
 ```bat
 wheel-example-bridge\install-local-wheel-and-build-image.bat
