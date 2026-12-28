@@ -5,6 +5,13 @@ name: Release Verification And PyPI Publishing
 
 on:
   workflow_dispatch:
+    inputs:
+      alias:
+        description: Alias to publish (none runs verification only)
+        type: choice
+        required: true
+        default: none
+        options: [none, rfg, mehver-rfg]
   release:
     types: [published]
 
@@ -13,6 +20,7 @@ permissions:
 
 jobs:
   version:
+    if: github.event_name != 'workflow_dispatch' || inputs.alias == 'none'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -135,6 +143,72 @@ jobs:
         shell: cmd
         working-directory: example
         run: .venv\Scripts\python.exe -m pip install -r requirements-test.txt && .venv\Scripts\python.exe -m pytest -q -o pythonpath= tests
+  build-alias-manual:
+    if: github.event_name == 'workflow_dispatch' && inputs.alias != 'none'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restrict branch and alias
+        env:
+          SELECTED_ALIAS: ${{ inputs.alias }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          test "$REF" = "refs/heads/$DEFAULT_BRANCH"
+          case "$SELECTED_ALIAS" in rfg|mehver-rfg) ;; *) exit 1 ;; esac
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: python -m pip install --upgrade pip build
+      - name: Build and validate alias wheel
+        env:
+          PACKAGE: ${{ inputs.alias }}
+        run: |
+          set -euo pipefail
+          python -m build --wheel --outdir "$PWD/dist" "src/fastapi/aliases/$PACKAGE"
+          python - <<'PY'
+          import os
+          from email.parser import BytesParser
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          package = os.environ['PACKAGE']
+          prefix = f"{package.replace('-', '_')}-2.0.0.dist-info/"
+          wheels = list(Path('dist').glob('*.whl'))
+          assert len(wheels) == 1, wheels
+          with ZipFile(wheels[0]) as wheel:
+              names = set(wheel.namelist())
+              metadata = BytesParser().parsebytes(wheel.read(prefix + 'METADATA'))
+          assert metadata['Name'] == package and metadata['Version'] == '2.0.0'
+          assert metadata.get_all('Requires-Dist') == ['remappable-file-gateway==2.0.0']
+          assert names == {prefix + name for name in ('METADATA', 'WHEEL', 'RECORD')}
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manual-alias-wheel
+          path: dist/*.whl
+          if-no-files-found: error
+  publish-alias-manual:
+    needs: build-alias-manual
+    if: github.event_name == 'workflow_dispatch' && inputs.alias != 'none'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/${{ inputs.alias }}/
+    concurrency:
+      group: pypi-publish-${{ inputs.alias }}-2.0.0
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: manual-alias-wheel
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33
   build-distribution:
     needs: [version, core, example-backend, frontend, docker, windows]
     strategy:

@@ -13,6 +13,35 @@ RemappableFileGateway is a Python package for serving local files through virtua
 
 The documented `remappable_file_gateway.create_app` factory and API v1 contract are the supported integration surface. Hosts must not depend on `app.state`, package-private modules, example environment variables, or example UI behavior.
 
+## Usage
+
+Since 2.0.0, choose one installation name; the aliases install the same pinned main package. `mehver.rfg` and `mehver-rfg` are equivalent PyPI names.
+
+```sh
+python -m pip install remappable-file-gateway
+python -m pip install rfg
+python -m pip install mehver-rfg  # equivalent: mehver.rfg
+```
+
+Use either import path:
+
+```python
+import remappable_file_gateway
+# or
+import mehver.rfg
+```
+
+Mount the gateway at `/rfg` in a FastAPI app:
+
+```python
+from fastapi import FastAPI
+import mehver.rfg
+
+host_app = FastAPI()
+rfg_app = mehver.rfg.create_app("./library", "./data")
+host_app.mount("/rfg", rfg_app)
+```
+
 ## Upgrading to v2.x.x
 
 Keep installing `remappable-file-gateway`. Both `remappable_file_gateway` and
@@ -92,7 +121,7 @@ No workflow runs on `push`, pull request, or a schedule. The Core and Example wo
 | `Example Reference Verification` | after changing `example/`, or when validating the starter | Example backend, frontend, local-Wheel Docker image, and Windows bridge |
 | `Release Verification And PyPI Publishing` | manually for release readiness, or automatically when a GitHub Release is published | Core Wheel Verification on Python 3.10 through 3.14 plus every Example reference check; published releases attach the validated wheel and publish it to PyPI only after the gate passes |
 
-`Core Wheel Verification` and `Example Reference Verification` only verify. A manual run of `Release Verification And PyPI Publishing` also only verifies; it never uploads an asset or publishes. A published GitHub Release runs the same full gate first, then attaches the validated wheel to that Release and publishes it to PyPI only if every check passes. The Example and release workflows consume Docker and Windows runner time, so use the release workflow rather than running every workflow by default.
+`Core Wheel Verification` and `Example Reference Verification` only verify. A manual release workflow run with the default `alias: none` only verifies. Selecting `rfg` or `mehver-rfg` on the default branch instead validates and publishes only that 2.0.0 alias to PyPI, without attaching a Release asset or publishing the main package; configure its Trusted Publisher and the protected `pypi` environment first. A published GitHub Release runs the full gate first, then attaches the validated wheels and publishes to PyPI only if every check passes. The Example and release workflows consume Docker and Windows runner time, so use the release workflow rather than running every workflow by default.
 
 For local checks, install a built Wheel and test dependencies before running the core or Example checks. Frontend checks live in `example/frontend`: `pnpm test` and `pnpm run build`.
 
