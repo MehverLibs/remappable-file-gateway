@@ -109,52 +109,9 @@ A downstream application can lock the package to an exact version in its own dep
 remappable-file-gateway==2.0.0
 ```
 
-This repository can be configured for public PyPI publishing when its release process is ready; it does not imply that every fork or deployment is published there.
-
 ## Verification
 
-No workflow runs on `push`, pull request, or a schedule. The Core and Example workflows are purely manual: in GitHub, open **Actions**, select a workflow, and use **Run workflow**. The release workflow also runs its full gate when a GitHub Release is published.
-
-| Workflow | Run when | What it verifies |
-| --- | --- | --- |
-| `Core Wheel Verification` | before pushing a core-library change | Wheel contents and installed-Wheel core tests on Python 3.10 and 3.14 |
-| `Example Reference Verification` | after changing `example/`, or when validating the starter | Example backend, frontend, local-Wheel Docker image, and Windows bridge |
-| `Release Verification And PyPI Publishing` | manually for release readiness, or automatically when a GitHub Release is published | Core Wheel Verification on Python 3.10 through 3.14 plus every Example reference check; published releases attach the validated wheel and publish it to PyPI only after the gate passes |
-
-`Core Wheel Verification` and `Example Reference Verification` only verify. A manual release workflow run with the default `alias: none` only verifies. Selecting `rfg` or `mehver-rfg` on the default branch instead validates and publishes only that 2.0.0 alias to PyPI, without attaching a Release asset or publishing the main package; configure its Trusted Publisher and the protected `pypi` environment first. A published GitHub Release runs the full gate first, then attaches the validated wheels and publishes to PyPI only if every check passes. The Example and release workflows consume Docker and Windows runner time, so use the release workflow rather than running every workflow by default.
-
 For local checks, install a built Wheel and test dependencies before running the core or Example checks. Frontend checks live in `example/frontend`: `pnpm test` and `pnpm run build`.
-
-### Updating the version
-
-Before tagging a release, run these commands from the repository root, replacing
-`OLD` and `NEW` with the current and target versions:
-
-```sh
-python .github/scripts/UpdateVersionNumber.py OLD NEW
-python .github/scripts/UpdateVersionNumber.py --check NEW
-```
-
-The first command updates package metadata, `__version__`, the OpenAPI document,
-dependency pins, and the version test. Include those changes in the commit you tag.
-The Core and Release workflows only check versions. For a published release,
-the Release workflow also checks that the tag matches `v<version>`.
-
-### Public PyPI publishing
-
-Before the first public release, configure a PyPI Trusted Publisher (or Pending Publisher) for the GitHub owner and repository, workflow filename `release.yml` (not its path), and environment `pypi`. Also create and protect the GitHub `pypi` environment with required reviewers before enabling publishing. See the [PyPI Trusted Publisher setup documentation](https://docs.pypi.org/trusted-publishers/adding-a-publisher/).
-
-The `src/fastapi/pyproject.toml` version and GitHub Release tag must be the version and `v<version>`, respectively. Create and publish (not merely draft) the GitHub Release; after all tests pass, the workflow builds and publishes the wheel. This uses GitHub OIDC and needs no long-lived PyPI token or secret.
-
-### Private index publication
-
-The separate, optional manual mechanism for a private index remains Twine. After a private repository is prepared and the publisher is authorized, upload the built wheel using its actual URL:
-
-```sh
-python -m twine upload --repository-url <repository-url> dist/*.whl
-```
-
-Provide credentials through Twine configuration, keyring, or environment variables. Do not run the command until the target private index and its access permissions are in place.
 
 ## Embed the Package
 

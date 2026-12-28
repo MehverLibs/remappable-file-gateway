@@ -196,7 +196,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.alias != 'none'
     runs-on: ubuntu-latest
     environment:
-      name: pypi
+      name: ${{ inputs.alias == 'rfg' && 'pypi-alias01' || 'pypi-alias02' }}
       url: https://pypi.org/p/${{ inputs.alias }}/
     concurrency:
       group: pypi-publish-${{ inputs.alias }}-2.0.0
@@ -307,7 +307,7 @@ jobs:
     if: github.event_name == 'release' && github.event.action == 'published' && github.event.release.prerelease == false
     runs-on: ubuntu-latest
     environment:
-      name: pypi
+      name: pypi-main
       url: https://pypi.org/p/remappable-file-gateway/
     concurrency:
       group: pypi-publish-${{ github.event.release.tag_name }}
@@ -330,7 +330,7 @@ jobs:
       matrix:
         package: [rfg]
     environment:
-      name: pypi
+      name: ${{ matrix.package == 'rfg' && 'pypi-alias01' || 'pypi-alias02' }}
       url: https://pypi.org/p/${{ matrix.package }}/
     concurrency:
       group: pypi-publish-${{ matrix.package }}-${{ github.event.release.tag_name }}
@@ -343,3 +343,34 @@ jobs:
           name: wheel-${{ matrix.package }}
           path: dist
       - uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33
+  pypi:
+    needs: [build-alias-manual, publish-alias-manual, publish-to-pypi, publish-aliases]
+    if: always() && ((github.event_name == 'release' && github.event.action == 'published' && github.event.release.prerelease == false) || (github.event_name == 'workflow_dispatch' && inputs.alias != 'none'))
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/remappable-file-gateway/
+    permissions: {}
+    steps:
+      - name: Summarize publication
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          ALIAS: ${{ inputs.alias }}
+          MANUAL_BUILD: ${{ needs.build-alias-manual.result }}
+          MANUAL_PUBLISH: ${{ needs.publish-alias-manual.result }}
+          MAIN_PUBLISH: ${{ needs.publish-to-pypi.result }}
+          ALIASES_PUBLISH: ${{ needs.publish-aliases.result }}
+        run: |
+          {
+            printf '## [PyPI: remappable-file-gateway](https://pypi.org/project/remappable-file-gateway/)\n\n'
+            if [ "$EVENT_NAME" = 'workflow_dispatch' ]; then
+              printf 'Manual alias: %s\n\nBuild: %s\n\nPublish: %s\n' "$ALIAS" "$MANUAL_BUILD" "$MANUAL_PUBLISH"
+            else
+              printf 'Main publish: %s\n\nAliases publish: %s\n' "$MAIN_PUBLISH" "$ALIASES_PUBLISH"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$EVENT_NAME" = 'workflow_dispatch' ]; then
+            [ "$MANUAL_BUILD" = 'success' ] && [ "$MANUAL_PUBLISH" = 'success' ]
+          else
+            [ "$MAIN_PUBLISH" = 'success' ] && [ "$ALIASES_PUBLISH" = 'success' ]
+          fi
