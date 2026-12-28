@@ -66,9 +66,9 @@ The Wheel is installed into the business backend and mounted on its FastAPI host
   <img src="https://raw.githubusercontent.com/MehverLibs/remappable-file-gateway/main/docs/rfg-integration-architecture.jpg" alt="RFG Wheel integration architecture">
 </picture>
 
-- [OpenAPI 3.2 schema](src/openapi/openapi.yaml)
-- [API companion](docs/api/contract.md)
-- [Standalone example](example/README.md)
+- [OpenAPI 3.2 schema](https://github.com/MehverLibs/remappable-file-gateway/blob/main/src/openapi/openapi.yaml)
+- [API companion](https://github.com/MehverLibs/remappable-file-gateway/blob/main/docs/api/contract.md)
+- [Standalone example](https://github.com/MehverLibs/remappable-file-gateway/blob/main/example/README.md)
 
 ## Layout
 
@@ -185,7 +185,7 @@ HEAD ignoring Range; off preserves the old exact-only and HEAD Range semantics.
 Cache policy is exactly `no-cache`, `no-store`, or `public`; public emits
 `public, max-age=N` with an integer TTL 0..31536000 (default 300). Only explicitly
 public content should use public caching. Directory/DAV and new errors use
-no-store. See the [companion](docs/api/contract.md) for limits and property status
+no-store. See the [companion](https://github.com/MehverLibs/remappable-file-gateway/blob/main/docs/api/contract.md) for limits and property status
 rules. The canonical schema describes optional capabilities even when disabled
 in an instance; documentation UI support for OpenAPI 3.2 may vary by tool version.
 
@@ -256,4 +256,4 @@ This project is released under both **`BSD 3-Clause License`** and **`MIT + NO C
 
 Copyright (c) 2026 Mehver (https://github.com/Mehver). All rights reserved.
 
-See [LICENSE](LICENSE) and [LICENSE-MITNC](LICENSE-MITNC) for the full license texts.
+See [LICENSE](https://github.com/MehverLibs/remappable-file-gateway/blob/main/LICENSE) and [LICENSE-MITNC](https://github.com/MehverLibs/remappable-file-gateway/blob/main/LICENSE-MITNC) for the full license texts.

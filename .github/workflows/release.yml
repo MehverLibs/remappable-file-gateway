@@ -5,13 +5,6 @@ name: Release Verification And PyPI Publishing
 
 on:
   workflow_dispatch:
-    inputs:
-      alias:
-        description: Alias to publish (none runs verification only)
-        type: choice
-        required: true
-        default: none
-        options: [none, rfg, mehver-rfg]
   release:
     types: [published]
 
@@ -20,7 +13,6 @@ permissions:
 
 jobs:
   version:
-    if: github.event_name != 'workflow_dispatch' || inputs.alias == 'none'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,6 +23,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
+          echo "Trigger SHA: $GITHUB_SHA"
           if [ -n "$RELEASE_TAG" ]; then
             case "$RELEASE_TAG" in
               v*) ;;
@@ -143,72 +136,6 @@ jobs:
         shell: cmd
         working-directory: example
         run: .venv\Scripts\python.exe -m pip install -r requirements-test.txt && .venv\Scripts\python.exe -m pytest -q -o pythonpath= tests
-  build-alias-manual:
-    if: github.event_name == 'workflow_dispatch' && inputs.alias != 'none'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Restrict branch and alias
-        env:
-          SELECTED_ALIAS: ${{ inputs.alias }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          REF: ${{ github.ref }}
-        run: |
-          set -euo pipefail
-          test "$REF" = "refs/heads/$DEFAULT_BRANCH"
-          case "$SELECTED_ALIAS" in rfg|mehver-rfg) ;; *) exit 1 ;; esac
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
-      - run: python -m pip install --upgrade pip build
-      - name: Build and validate alias wheel
-        env:
-          PACKAGE: ${{ inputs.alias }}
-        run: |
-          set -euo pipefail
-          python -m build --wheel --outdir "$PWD/dist" "src/fastapi/aliases/$PACKAGE"
-          python - <<'PY'
-          import os
-          from email.parser import BytesParser
-          from pathlib import Path
-          from zipfile import ZipFile
-
-          package = os.environ['PACKAGE']
-          prefix = f"{package.replace('-', '_')}-2.0.0.dist-info/"
-          wheels = list(Path('dist').glob('*.whl'))
-          assert len(wheels) == 1, wheels
-          with ZipFile(wheels[0]) as wheel:
-              names = set(wheel.namelist())
-              metadata = BytesParser().parsebytes(wheel.read(prefix + 'METADATA'))
-          assert metadata['Name'] == package and metadata['Version'] == '2.0.0'
-          assert metadata.get_all('Requires-Dist') == ['remappable-file-gateway==2.0.0']
-          assert names == {prefix + name for name in ('METADATA', 'WHEEL', 'RECORD')}
-          PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: manual-alias-wheel
-          path: dist/*.whl
-          if-no-files-found: error
-  publish-alias-manual:
-    needs: build-alias-manual
-    if: github.event_name == 'workflow_dispatch' && inputs.alias != 'none'
-    runs-on: ubuntu-latest
-    environment:
-      name: ${{ inputs.alias == 'rfg' && 'pypi-alias01' || 'pypi-alias02' }}
-      url: https://pypi.org/p/${{ inputs.alias }}/
-    concurrency:
-      group: pypi-publish-${{ inputs.alias }}-2.0.0
-      cancel-in-progress: false
-    permissions:
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: manual-alias-wheel
-          path: dist
-      - uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33
   build-distribution:
     needs: [version, core, example-backend, frontend, docker, windows]
     strategy:
@@ -219,12 +146,14 @@ jobs:
             source: src/fastapi
           - package: rfg
             source: src/fastapi/aliases/rfg
-    if: github.event_name == 'release' && github.event.action == 'published' && github.event.release.prerelease == false
+          - package: mehver-rfg
+            source: src/fastapi/aliases/mehver-rfg
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && github.event.action == 'published' && github.event.release.prerelease == false)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -233,27 +162,60 @@ jobs:
       - name: Build and inspect wheel
         env:
           PACKAGE: ${{ matrix.package }}
+          SOURCE: ${{ matrix.source }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
-          python -m build --wheel --outdir "$PWD/dist" "${{ matrix.source }}"
+          if [ "$PACKAGE" = 'remappable-file-gateway' ]; then
+            build_source="$SOURCE"
+          else
+            stage="$(mktemp -d)"
+            trap 'rm -rf "$stage"' EXIT
+            build_source="$stage/project"
+            cp -R "$SOURCE" "$build_source"
+            cp README.md "$build_source/README.md"
+            python - "$build_source/pyproject.toml" <<'PY'
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          text = path.read_text(encoding="utf-8")
+          assert "readme =" not in text
+          marker = "[project]\n"
+          assert marker in text
+          path.write_text(
+              text.replace(marker, marker + 'readme = "README.md"\n', 1),
+              encoding="utf-8",
+          )
+          PY
+          fi
+          python -m build --wheel --outdir "$PWD/dist" "$build_source"
           python - <<'PY'
           import os
+          import tomllib
           from email.parser import BytesParser
           from pathlib import Path
           from zipfile import ZipFile
 
-          package = os.environ['PACKAGE']
-          version = os.environ['RELEASE_TAG'].removeprefix('v')
-          prefix = f"{package.replace('-', '_')}-{version}.dist-info/"
+          package = os.environ["PACKAGE"]
+          project_version = tomllib.loads(
+              Path("src/fastapi/pyproject.toml").read_text(encoding="utf-8")
+          )["project"]["version"]
+          release_tag = os.environ.get("RELEASE_TAG") or ""
+          if release_tag:
+              assert release_tag == f"v{project_version}", (release_tag, project_version)
+          expected_readme = Path("README.md").read_text(encoding="utf-8")
+          prefix = f"{package.replace('-', '_')}-{project_version}.dist-info/"
           wheels = list(Path("dist").glob("*.whl"))
           assert len(wheels) == 1, wheels
           with ZipFile(wheels[0]) as wheel:
               names = set(wheel.namelist())
-              metadata = BytesParser().parsebytes(wheel.read(prefix + 'METADATA'))
-          assert metadata['Name'] == package and metadata['Version'] == version
+              metadata = BytesParser().parsebytes(wheel.read(prefix + "METADATA"))
+          assert metadata["Name"] == package and metadata["Version"] == project_version
+          assert metadata["Description-Content-Type"] == "text/markdown"
+          assert metadata.get_payload(decode=True).decode("utf-8") == expected_readme
           if package != 'remappable-file-gateway':
-              assert metadata.get_all('Requires-Dist') == [f'remappable-file-gateway=={version}']
+              assert metadata.get_all('Requires-Dist') == [f'remappable-file-gateway=={project_version}']
               assert names == {prefix + file for file in ('METADATA', 'WHEEL', 'RECORD')}
               raise SystemExit(0)
           assert "remappable_file_gateway/openapi.yaml" in names
@@ -300,7 +262,7 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           wheels=(dist/*.whl)
-          test "${#wheels[@]}" -eq 2
+          test "${#wheels[@]}" -eq 3
           gh release upload "$RELEASE_TAG" "${wheels[@]}" --clobber
   publish-to-pypi:
     needs: attach-release-wheel
@@ -328,7 +290,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [rfg]
+        package: [rfg, mehver-rfg]
     environment:
       name: ${{ matrix.package == 'rfg' && 'pypi-alias01' || 'pypi-alias02' }}
       url: https://pypi.org/p/${{ matrix.package }}/
@@ -344,8 +306,8 @@ jobs:
           path: dist
       - uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33
   pypi:
-    needs: [build-alias-manual, publish-alias-manual, publish-to-pypi, publish-aliases]
-    if: always() && ((github.event_name == 'release' && github.event.action == 'published' && github.event.release.prerelease == false) || (github.event_name == 'workflow_dispatch' && inputs.alias != 'none'))
+    needs: [publish-to-pypi, publish-aliases]
+    if: always() && github.event_name == 'release' && github.event.action == 'published' && github.event.release.prerelease == false
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -354,23 +316,11 @@ jobs:
     steps:
       - name: Summarize publication
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          ALIAS: ${{ inputs.alias }}
-          MANUAL_BUILD: ${{ needs.build-alias-manual.result }}
-          MANUAL_PUBLISH: ${{ needs.publish-alias-manual.result }}
           MAIN_PUBLISH: ${{ needs.publish-to-pypi.result }}
           ALIASES_PUBLISH: ${{ needs.publish-aliases.result }}
         run: |
           {
             printf '## [PyPI: remappable-file-gateway](https://pypi.org/project/remappable-file-gateway/)\n\n'
-            if [ "$EVENT_NAME" = 'workflow_dispatch' ]; then
-              printf 'Manual alias: %s\n\nBuild: %s\n\nPublish: %s\n' "$ALIAS" "$MANUAL_BUILD" "$MANUAL_PUBLISH"
-            else
-              printf 'Main publish: %s\n\nAliases publish: %s\n' "$MAIN_PUBLISH" "$ALIASES_PUBLISH"
-            fi
+            printf 'Main publish: %s\n\nAliases publish: %s\n' "$MAIN_PUBLISH" "$ALIASES_PUBLISH"
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$EVENT_NAME" = 'workflow_dispatch' ]; then
-            [ "$MANUAL_BUILD" = 'success' ] && [ "$MANUAL_PUBLISH" = 'success' ]
-          else
-            [ "$MAIN_PUBLISH" = 'success' ] && [ "$ALIASES_PUBLISH" = 'success' ]
-          fi
+          [ "$MAIN_PUBLISH" = 'success' ] && [ "$ALIASES_PUBLISH" = 'success' ]
