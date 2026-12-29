@@ -6,7 +6,7 @@ The client builds to one self-contained `dist/index.html`, calls the API from th
 
 ## Build and test
 
-```sh
+```powershell
 cd frontend
 pnpm install --frozen-lockfile
 pnpm run build

@@ -17,7 +17,7 @@ The documented `remappable_file_gateway.create_app` factory and API v1 contract 
 
 Since 2.0.0, choose one installation name; the aliases install the same pinned main package. `mehver.rfg` and `mehver-rfg` are equivalent PyPI names.
 
-```sh
+```powershell
 python -m pip install remappable-file-gateway
 python -m pip install rfg
 python -m pip install mehver-rfg  # equivalent: mehver.rfg
@@ -90,7 +90,7 @@ pytest.ini         Root pytest configuration
 
 Build a wheel from the repository root:
 
-```sh
+```powershell
 rm -f dist/remappable_file_gateway-*.whl
 python -m pip wheel --no-deps --wheel-dir dist src/fastapi
 ```
@@ -99,7 +99,7 @@ The wheel is written to `dist/`. Its dependencies are intentionally not bundled;
 
 Install a locally built wheel with:
 
-```sh
+```powershell
 python -m pip install dist/remappable_file_gateway-*.whl
 ```
 

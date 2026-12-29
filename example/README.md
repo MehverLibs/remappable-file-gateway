@@ -4,7 +4,7 @@ Copy this directory's contents into a new project root. It is a standalone host 
 
 ## Local setup
 
-```sh
+```powershell
 python -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -18,7 +18,7 @@ python -m pip install -r requirements.txt
 
 Set `RFG_RESOURCE_PATH` to an existing resource directory and `RFG_DATA_DIR` to a writable data root. Seed the built UI only when `index/index.html` is absent, then start the host. For example:
 
-```sh
+```powershell
 export RFG_RESOURCE_PATH=/absolute/path/to/resources
 export RFG_DATA_DIR=/absolute/path/to/data
 if [ ! -f "$RFG_DATA_DIR/index/index.html" ]; then
@@ -46,7 +46,7 @@ RFG_DATA_HOST_PATH=C:/RFG/data
 
 Compose mounts the paths at startup as `/resource:ro` and `/rfg-data`. The image sets `RFG_RESOURCE_PATH=/resource` and `RFG_DATA_DIR=/rfg-data`, so the backend passes those container paths to the Wheel. Start it with:
 
-```sh
+```powershell
 docker compose up --build
 ```
 
@@ -71,7 +71,7 @@ The host, not the Wheel, serves the example application UI at `index/index.html`
 
 After completing Local setup, install test tools without changing the fixed runtime dependency, then run:
 
-```sh
+```powershell
 python -m pip install -r requirements-test.txt
 python -m pytest -q -o pythonpath= tests
 cd frontend && pnpm test && pnpm run build
