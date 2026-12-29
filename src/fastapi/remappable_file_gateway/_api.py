@@ -151,6 +151,12 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
             return document
         except ValueError as error:
             raise HTTPException(503, "mapping file is invalid") from error
+
+    def resource_view() -> ResourceView:
+        snapshot = app.state.catalog_snapshot
+        return ResourceView(mapping_snapshot(), snapshot.sources, tree=tree_enabled,
+                            rejections=snapshot.rejections, root=root, _tree_validated=tree_enabled)
+
     @app.get("/api/v1/health")
     def health() -> dict[str, str]: return {"status": "ok", "product": "RemappableFileGateway"}
     @app.get("/api/v1/meta/local", dependencies=[Depends(require(Scope.META_READ))])
@@ -238,9 +244,7 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
     @app.api_route("/res/{virtual_path:path}", methods=["GET", "HEAD"], dependencies=[Depends(require(Scope.RESOURCE_READ))])
     def resource(request: Request, virtual_path: str):
         try:
-            snapshot = app.state.catalog_snapshot
-            view = ResourceView(mapping_snapshot(), snapshot.sources, tree=tree_enabled,
-                                rejections=snapshot.rejections, root=root)
+            view = resource_view()
         except HTTPException:
             return JSONResponse({"error": {"code": "content_unavailable"}}, status_code=503,
                                 headers=NO_STORE if tree_enabled or enhanced_http or force_download or resource_cache_policy != "no-cache" else None)
@@ -267,9 +271,7 @@ def create_app(resource_root: str | Path, data_directory: str | Path, *, authori
 
         def property_target(request: Request, virtual_path: str):
             try:
-                snapshot = app.state.catalog_snapshot
-                view = ResourceView(mapping_snapshot(), snapshot.sources, tree=True,
-                                    rejections=snapshot.rejections, root=root)
+                view = resource_view()
             except HTTPException:
                 return dav_error(503, "content-unavailable", namespace="urn:rfg")
             node = view.resolve(virtual_path)

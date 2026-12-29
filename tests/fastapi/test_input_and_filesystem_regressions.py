@@ -6,6 +6,7 @@
 import json
 import os
 import threading
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,89 @@ from remappable_file_gateway import create_app
 from remappable_file_gateway.auth import AuthorizationDenied, Scope
 from remappable_file_gateway.catalog import scan
 from remappable_file_gateway.mapping import HASH_FIELDS, load
+
+
+def test_snapshot_tree_validation(library_root, data_dir, mapping_path, monkeypatch):
+    app = create_app(library_root, data_dir, enable_autoindex=True, enable_webdav=True)
+    calls = []
+    validate = resource_tree.validate_tree
+
+    def observe(document):
+        calls.append(document)
+        validate(document)
+
+    with TestClient(app) as client:
+        monkeypatch.setattr(api, "validate_tree", observe)
+        monkeypatch.setattr(resource_tree, "validate_tree", observe)
+        requests = [("GET", "/res/", 200), ("HEAD", "/res/", 200),
+                    ("PROPFIND", "/res/", 207), ("GET", "/api/v1/meta/map", 200)]
+        for method, path, status in requests:
+            calls.clear()
+            assert client.request(method, path, headers={"Depth": "0"}).status_code == status
+            assert len(calls) == 1
+
+        invalid = mapping_doc(mapping_entry("a", "x"), mapping_entry("a/b", "y"))
+        with pytest.raises(ValueError):
+            resource_tree.ResourceView(invalid, {}, tree=True)
+        save_mapping(mapping_path, invalid)
+        for method, path, _ in requests:
+            assert client.request(method, path, headers={"Depth": "0"}).status_code == 503
+
+
+@pytest.mark.parametrize("error, detail", [(api.HashError, "failed"), (RuntimeError, "hash computation failed")])
+def test_hash_failure_returns_capacity(library_root, data_dir, monkeypatch, error, detail):
+    write_file(library_root, "a", b"abc")
+    app = create_app(library_root, data_dir)
+
+    def fail(*args):
+        raise error("failed")
+
+    monkeypatch.setattr(api, "compute_hash", fail)
+    with TestClient(app) as client:
+        reply = client.post("/api/v1/hashes", json={"local_path": "a", "algorithm": "sha256"})
+        assert reply.status_code == 200
+        body = reply.json()
+        assert body["status"] == "failed" and body["value"] is None
+        assert body["error"] == {"code": "hash_failed", "message": detail, "retryable": True}
+        capacity = app.state.hash_capacity
+        acquired = sum(capacity.acquire(blocking=False) for _ in range(5))
+        for _ in range(acquired):
+            capacity.release()
+        assert acquired == 4
+
+
+@pytest.mark.parametrize("failure", ["open", "read", "eof"])
+@pytest.mark.parametrize("enhanced", [False, True])
+def test_zip_skip_cleanup(library_root, data_dir, mapping_path, monkeypatch, failure, enhanced):
+    write_rfg_zip(library_root, "pack.rfg.zip", {"a": b"abcd"})
+    save_mapping(mapping_path, mapping_doc(mapping_entry("a", "pack.rfg.zip!/a")))
+    app = create_app(library_root, data_dir, enhanced_http=enhanced)
+    original = zipfile.ZipFile.open
+    handles = []
+    reads = []
+
+    def skip(size):
+        reads.append(size)
+        if failure == "read":
+            raise OSError
+        return b""
+
+    def opening(archive, name):
+        handles.extend([archive, archive.fp])
+        if failure == "open":
+            raise OSError
+        member = original(archive, name)
+        handles.append(member)
+        monkeypatch.setattr(member, "read", skip)
+        return member
+
+    with TestClient(app) as client:
+        monkeypatch.setattr(zipfile.ZipFile, "open", opening)
+        reply = client.get("/res/a", headers={"Range": "bytes=2-3"})
+        assert reply.status_code == 503
+        assert reply.headers.get("cache-control") == ("no-store" if enhanced else None)
+        assert reads == ([] if failure == "open" else [2])
+        assert handles[0].fp is None and all(handle.closed for handle in handles[1:])
 
 
 @pytest.mark.parametrize("tree_enabled", [False, True])

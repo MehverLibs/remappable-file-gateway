@@ -46,7 +46,8 @@ class Node:
 
 class ResourceView:
     def __init__(self, document: dict, sources: dict[str, Source], *, tree: bool,
-                 rejections: dict[str, ArchiveRejection] | None = None, root: Path | None = None):
+                 rejections: dict[str, ArchiveRejection] | None = None, root: Path | None = None,
+                 _tree_validated: bool = False):
         self.document, self.sources, self.tree = document, sources, tree
         self.rejections, self.root = rejections or {}, root
         self._policy_status: dict[ArchiveIdentity, bool] = {}
@@ -54,7 +55,8 @@ class ResourceView:
         self.children: dict[str, list[Node]] = {}
         if not tree:
             return
-        validate_tree(document)
+        if not _tree_validated:
+            validate_tree(document)
         self.nodes[""] = Node("")
         for entry in document["entries"]:
             path = entry["virtual_path"]
