@@ -252,18 +252,17 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: wheel-*
-          merge-multiple: true
+          name: wheel-remappable-file-gateway
           path: dist
-      - name: Attach validated wheels to GitHub Release
+      - name: Attach main wheel to GitHub Release
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          wheels=(dist/*.whl)
-          test "${#wheels[@]}" -eq 3
-          gh release upload "$RELEASE_TAG" "${wheels[@]}" --clobber
+          wheel="dist/remappable_file_gateway-${RELEASE_TAG#v}-py3-none-any.whl"
+          test -f "$wheel"
+          gh release upload "$RELEASE_TAG" "$wheel" --clobber
   publish-to-pypi:
     needs: attach-release-wheel
     if: github.event_name == 'release' && github.event.action == 'published' && github.event.release.prerelease == false
