@@ -3,7 +3,7 @@
 
 """RemappableFileGateway: JSON mapping, in-memory catalog, and local delivery."""
 
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 from .archive import ArchiveLimits
 from ._api import create_app

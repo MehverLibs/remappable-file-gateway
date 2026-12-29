@@ -106,7 +106,7 @@ python -m pip install dist/remappable_file_gateway-*.whl
 A downstream application can lock the package to an exact version in its own dependency file, for example:
 
 ```text
-remappable-file-gateway==2.0.0
+remappable-file-gateway==2.0.1
 ```
 
 ## Verification

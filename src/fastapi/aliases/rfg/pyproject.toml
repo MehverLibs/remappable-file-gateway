@@ -7,11 +7,11 @@ build-backend = "hatchling.build"
 
 [project]
 name = "rfg"
-version = "2.0.0"
+version = "2.0.1"
 description = "Installation alias for remappable-file-gateway"
 requires-python = ">=3.10"
 license = "BSD-3-Clause AND LicenseRef-MITNC-1.0"
-dependencies = ["remappable-file-gateway==2.0.0"]
+dependencies = ["remappable-file-gateway==2.0.1"]
 
 [tool.hatch.build.targets.wheel]
 bypass-selection = true
